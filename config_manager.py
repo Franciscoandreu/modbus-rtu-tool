@@ -1,0 +1,256 @@
+"""
+config_manager.py
+Parses the project JSON configuration and exposes a flat register map.
+"""
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import List, Dict, Any, Optional
+
+
+@dataclass
+class RegisterDefinition:
+    name: str
+    category: str
+    slave_id: int
+    address: int            # decimal
+    address_hex: str        # "0x0071"
+    fmt: str                # float, int16, uint16, bit, bool …
+    read_fc: str
+    write_fc: str
+    byteorder: str
+    wordorder: str
+    factor: float
+    mask: Optional[str]
+    current_value: Any = None
+
+    @property
+    def is_readable(self) -> bool:
+        return self.read_fc.lower() not in ('notsupportedcommand', 'none', '')
+
+    @property
+    def is_writable(self) -> bool:
+        return self.write_fc.lower() not in ('notsupportedcommand', 'none', '')
+
+
+@dataclass
+class ConnectionConfig:
+    com_port: str = "COM1"
+    framer: str = "RTU"
+    baudrate: int = 9600
+    parity: str = "N"
+    bytesize: int = 8
+    stopbits: float = 1
+    timeout: int = 50           # ms
+
+
+@dataclass
+class EquipmentInfo:
+    name: str = ""
+    version: str = ""
+    description: str = ""
+    date: str = ""
+    code: int = 0
+    tag: str = ""
+
+
+@dataclass
+class ProjectConfig:
+    equipment: EquipmentInfo = field(default_factory=EquipmentInfo)
+    connection: ConnectionConfig = field(default_factory=ConnectionConfig)
+    registers: List[RegisterDefinition] = field(default_factory=list)
+
+    def registers_by_address(self) -> Dict[int, List[RegisterDefinition]]:
+        result: Dict[int, List[RegisterDefinition]] = {}
+        for r in self.registers:
+            result.setdefault(r.address, []).append(r)
+        return result
+
+
+def _clean_key(k: str) -> str:
+    """Strip trailing spaces/colons that appear in the JSON example."""
+    return k.strip().rstrip(':').rstrip()
+
+
+def _parse_address(addr_str: Any) -> int:
+    """Convert address to int, handling hex strings and leading colons."""
+    if addr_str is None:
+        return 0
+    s = str(addr_str).strip().lstrip(':')
+    try:
+        if s.lower().startswith('0x'):
+            return int(s, 16)
+        return int(s)
+    except ValueError:
+        return 0
+
+
+def _parse_connection(conn_list: List[Dict]) -> ConnectionConfig:
+    cfg = ConnectionConfig()
+    if not conn_list:
+        return cfg
+    raw = conn_list[0]
+
+    parity_map = {
+        'none': 'N', 'n': 'N',
+        'even': 'E', 'e': 'E',
+        'odd':  'O', 'o': 'O',
+    }
+    parity_raw = str(raw.get('Parity', 'None')).lower()
+
+    cfg.com_port  = raw.get('COM', 'COM1')
+    cfg.framer    = raw.get('Framer', 'RTU')
+    cfg.baudrate  = int(raw.get('BaudRate', 9600))
+    cfg.parity    = parity_map.get(parity_raw, 'N')
+    cfg.bytesize  = int(raw.get('Bytesize', 8))
+    cfg.stopbits  = float(raw.get('StopBits', 1))
+    cfg.timeout   = int(raw.get('Timeout', 50))
+    return cfg
+
+
+def _parse_equipment(eq_list: List[Dict]) -> EquipmentInfo:
+    info = EquipmentInfo()
+    if not eq_list:
+        return info
+    raw = eq_list[0]
+    info.name        = raw.get('Name', '')
+    info.version     = raw.get('Version', '')
+    info.description = raw.get('Description', '')
+    info.date        = raw.get('Date', '')
+    info.code        = int(raw.get('code', 0))
+    info.tag         = raw.get('Tag', '')
+    return info
+
+
+def _parse_modbus_map(map_list: List[Dict]) -> List[RegisterDefinition]:
+    """
+    The ModBusMap is a list of category dicts.
+    Each category dict maps category_name -> list_of_register_dicts.
+    Each register dict maps register_name -> list_of_param_dicts.
+    """
+    registers: List[RegisterDefinition] = []
+
+    for category_dict in map_list:
+        for category_name, register_list in category_dict.items():
+            if not isinstance(register_list, list):
+                continue
+            for reg_dict in register_list:
+                if not isinstance(reg_dict, dict):
+                    continue
+                for reg_name, param_list in reg_dict.items():
+                    if not isinstance(param_list, list) or not param_list:
+                        continue
+                    params = param_list[0]
+                    if not isinstance(params, dict):
+                        continue
+
+                    # Clean keys (some have trailing spaces/colons in the example)
+                    cleaned = {_clean_key(k): v for k, v in params.items()}
+
+                    addr_raw  = cleaned.get('address', '0x0000')
+                    addr_int  = _parse_address(addr_raw)
+                    addr_hex  = f"0x{addr_int:04X}"
+
+                    try:
+                        sid = int(cleaned.get('sID', 1))
+                    except (ValueError, TypeError):
+                        sid = 1
+
+                    try:
+                        factor = float(cleaned.get('factor', 1))
+                    except (ValueError, TypeError):
+                        factor = 1.0
+
+                    registers.append(RegisterDefinition(
+                        name       = reg_name,
+                        category   = category_name,
+                        slave_id   = sid,
+                        address    = addr_int,
+                        address_hex= addr_hex,
+                        fmt        = str(cleaned.get('format', 'uint16')).lower(),
+                        read_fc    = cleaned.get('read', 'notSupportedCommand'),
+                        write_fc   = cleaned.get('write', 'notSupportedCommand'),
+                        byteorder  = cleaned.get('byteorder', 'Endian_Big'),
+                        wordorder  = cleaned.get('wordorder', 'Endian_Little'),
+                        factor     = factor,
+                        mask       = cleaned.get('mask', None),
+                    ))
+
+    return registers
+
+
+def load_config(json_path: str) -> ProjectConfig:
+    """Load and parse a project JSON configuration file."""
+    with open(json_path, 'r', encoding='utf-8') as f:
+        raw = json.load(f)
+
+    config = ProjectConfig()
+
+    # Top level is a list containing one dict with 'mbc' key
+    root = raw
+    if isinstance(raw, list) and raw:
+        root = raw[0]
+
+    mbc_list = root.get('mbc', [])
+    if not mbc_list:
+        return config
+
+    for item in mbc_list:
+        if not isinstance(item, dict):
+            continue
+        if 'Equipment' in item:
+            config.equipment = _parse_equipment(item['Equipment'])
+        elif 'Connection' in item:
+            config.connection = _parse_connection(item['Connection'])
+        elif 'ModBusMap' in item:
+            config.registers = _parse_modbus_map(item['ModBusMap'])
+
+    return config
+
+
+def load_config_from_string(json_str: str) -> ProjectConfig:
+    """Load and parse a project JSON configuration from a string."""
+    raw = json.loads(json_str)
+    config = ProjectConfig()
+
+    root = raw
+    if isinstance(raw, list) and raw:
+        root = raw[0]
+
+    mbc_list = root.get('mbc', [])
+    if not mbc_list:
+        return config
+
+    for item in mbc_list:
+        if not isinstance(item, dict):
+            continue
+        if 'Equipment' in item:
+            config.equipment = _parse_equipment(item['Equipment'])
+        elif 'Connection' in item:
+            config.connection = _parse_connection(item['Connection'])
+        elif 'ModBusMap' in item:
+            config.registers = _parse_modbus_map(item['ModBusMap'])
+
+    return config
+
+
+def create_sample_config() -> dict:
+    """Returns a minimal working sample configuration dict."""
+    return {
+        "mbc": [
+            {"Equipment": [{"Name": "Sample Device", "Version": "1.0", "Description": "Test Config", "Date": "01012024", "code": 1, "Tag": "DEV-01"}]},
+            {"Connection": [{"Type": "Serial", "COM": "COM1", "Framer": "RTU", "BaudRate": 9600, "Parity": "None", "Bytesize": 8, "StopBits": 1, "Timeout": 50}]},
+            {"ModBusMap": [
+                {"Temperature": [
+                    {"Product": [{"sID": "1", "address": "0x0000", "format": "float", "read": "Read_Holding_Register", "write": "notSupportedCommand", "byteorder": "Endian_Big", "wordorder": "Endian_Little", "factor": 1, "timeout": "N"}]}
+                ]},
+                {"Setpoints": [
+                    {"Setpoint1": [{"sID": "1", "address": "0x0002", "format": "float", "read": "Read_Holding_Register", "write": "Write_Holding_Register", "byteorder": "Endian_Big", "wordorder": "Endian_Little", "factor": 1, "timeout": "N"}]}
+                ]},
+                {"Alarms": [
+                    {"Overtemp": [{"sID": "1", "address": "0x0010", "format": "bit", "read": "Read_Holding_Register", "write": "notSupportedCommand", "mask": "0x0001", "timeout": "N"}]}
+                ]},
+            ]}
+        ]
+    }

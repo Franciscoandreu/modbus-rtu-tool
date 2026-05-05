@@ -1,0 +1,311 @@
+[
+  {
+    "mbc": [
+      {
+        "Equipment": [
+          {
+            "Name": "Esserts_mJumoT",
+            "Version": "1.0.0",
+            "Description": "Esserts_mJumoT PoC Client",
+            "Date": "01112024",
+            "code": 21,
+            "Tag": "Esserts_mJumoT PoC"
+          }
+        ]
+      },
+      {
+        "Connection": [
+          {
+            "Type": "Serial",
+            "COM": "COM11",
+            "Framer": "RTU",
+            "BaudRate": 9600,
+            "Parity": "None",
+            "Bytesize": 8,
+            "StopBits": 1,
+            "Timeout": 50
+          }
+        ]
+      },
+      {
+        "ModBusMap": [
+          {
+            "Temperature": [
+              {
+                "Product": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Preflow": [
+                  {
+                    "sID": "1",
+                    "address": ":0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Setpoints": [
+              {
+                "Actual_Product": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Actual_Preflow": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Product": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "notSupportedCommand",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Preflow": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "notSupportedCommand",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Glycol": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_LITTLE",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Alarms": [
+              {
+                "Overtemperature": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "bit",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "mask": "0x1000",
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Fuse_Tripped": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "bit",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "mask": "0x2000",
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "DIO": [
+              {
+                "PUMP_ON": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "bit",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "mask": "0x1000",
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "HEATER_ON": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "bit",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "mask": "0x2000",
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "AIO": [
+              {
+                "Fuel_level": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Pressure": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Counters": [
+              {
+                "Operating_hours": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Number_operations": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Variables": [
+              {
+                "Operating_mode": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Variable1": [
+                  {
+                    "sID": "1",
+                    "address": "0x0071",
+                    "format": "float",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
