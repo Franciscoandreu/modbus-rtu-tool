@@ -1,4 +1,4 @@
-# CLAUDE.md — Modbus RTU Universal Tool
+# CLAUDE.md — Modbus RTU Tool
 > Este archivo es el contexto del proyecto para Claude Code.
 > Léelo completo antes de modificar cualquier archivo.
 
@@ -6,71 +6,106 @@
 
 ## Objetivo del Proyecto
 
-Aplicación de escritorio en **Python + CustomTkinter** para monitorización, simulación y
-redirección de tráfico **Modbus RTU** sobre puertos serie (RS485/USB-VCP).
+Aplicación de escritorio en **Python + CustomTkinter** para monitorización
+y polling de tráfico **Modbus RTU** sobre puertos serie (RS485/USB-VCP).
 
-Caso de uso principal del usuario:
+Casos de uso:
 ```
-[Slave físico RS485] ── COM1 (USB-VCP) ── [Esta tool] ── TCP:52000 ── [Script Python master]
+[Slave físico RS485] ── COM (USB-VCP) ── [Esta tool] ── log en pantalla
+[Master físico RS485] ── COM ── [Esta tool] ── UDP/TCP ── [Slave software]   (Bridge)
+[Master cualquiera] ── Serial/UDP/TCP ── [Esta tool actuando como slave]     (Slave)
 ```
+
+La tool tiene cuatro modos:
+- **Sniffer**: escucha pasiva del bus, identifica frames y registros.
+- **Master**: hace polling activo a un slave usando la lista de registros del JSON.
+- **Bridge**: encapsula el RTU del COM dentro de UDP/TCP hacia un slave software
+  (y viceversa), sniffeando todo en paralelo. UDP es el transporte preferido
+  (1 datagrama = 1 frame, sin problemas de framing).
+- **Slave**: la tool emula un slave Modbus. Responde a FC03/FC06/FC10 usando un
+  banco de registros en memoria construido desde el JSON. Editable en vivo via
+  ventana auxiliar (doble clic en `Value`). Transporte: Serial / UDP / TCP
+  (server-side: bind+listen).
 
 ---
 
-## Arquitectura — 5 archivos
+## Arquitectura — 4 archivos
 
 ```
 modbus_tool/
 ├── main.py              # Punto de entrada — llama a gui_app.main()
-├── gui_app.py           # GUI CustomTkinter — 4 pestañas
-├── modbus_engine.py     # Lógica Modbus: CRC, decode, engines de comunicación
+├── gui_app.py           # GUI CustomTkinter — ventana única, sin tabs
+├── modbus_engine.py     # CRC, decode_frame, AnalyzerEngine, MasterEngine
 ├── config_manager.py    # Parser JSON de configuración de registros
-├── virtual_bridge.py    # Servidor TCP puro (COM1 ↔ socket TCP)
-├── bridge.py            # Script cliente de ejemplo (master Python)
-├── config_sample.json   # Config de ejemplo con 17 registros
+├── config_sample.json   # Config de ejemplo
 ├── Esserts_mJumoT.json  # Config real del usuario (COM11, 9600, slave ID=1)
-└── requirements.txt     # customtkinter, pyserial, pymodbus
+└── requirements.txt     # customtkinter, pyserial
 ```
 
 ---
 
-## GUI — 4 Pestañas
+## GUI — Ventana única
 
-### ⚙ Setup
-- Carga de archivo JSON de configuración
-- Parámetros serie: Port A, Port B, Baudrate, Parity, Stop Bits, Data Bits, Timeout
-- Selector de modo de operación (4 modos, ver abajo)
-- Panel de estado/info con log de texto
+Layout vertical, todo visible a la vez:
 
-### 📡 Traffic Monitor
-- Log en tiempo real con colores:
-  - **Azul** `[TX]` — peticiones del master
-  - **Verde** `[RX]` — respuestas del slave
-  - **Rojo** — frame con CRC error
-  - **Ámbar** — valor decodificado del registro
-- Botones: Pause, Clear, Save Log (.txt)
-- Filtro por texto (hex, nombre de registro, dirección)
+1. **Header** — título + indicador de estado (`● Idle` / `● Running [Mode] [Port]`).
+2. **Controls panel**:
+   - Fila 0: archivo de configuración (`Browse…` / `Sample`).
+   - Fila 1: Port + Baud + Parity + Stop + Data + Timeout(ms).
+     Al arrancar la app, Port se inicializa con el **primer USB-VCP libre**
+     (detección por `vid != None`); a la derecha del dropdown se muestra
+     el chip detectado (ej. `Silicon Labs CP210x — free`) y si está
+     libre o `busy`. Se refresca al cambiar de puerto o pulsar `↺`.
+   - Fila 2: radio buttons Sniffer/Master + (Poll(s) si Master) + `▶ Start` / `■ Stop`.
+3. **Toolbar**: `⏸ Pause` · `🗑 Clear` · `💾 Save Log` · filtro de texto · selector de tamaño de fuente del log · contador de frames.
 
-### 🗂 Register Map
-- Treeview con todos los registros del JSON
-- Columnas: Address HEX, Address Dec, Name, Category, Type, R/W, Value
-- En modo Slave: doble clic en Value para editar el valor en tiempo real
+En **modo Master** aparece además `Poll(s):` y un selector `Trans:` con
+opciones `Serial / UDP / TCP`. Si eliges UDP o TCP aparecen también `Host:` y
+`Port:` (con default `127.0.0.1:5020`).
 
-### 🔌 Virtual COM
-- Abre COM1 (serial real) y expone los bytes en bruto por TCP en localhost:52000
-- **Sin RFC2217** — TCP puro, bytes Modbus RTU directos
-- Muestra URL activa con botón copiar
-- Log de actividad (conexiones, desconexiones)
+En **modo Bridge** aparecen `Trans:` (UDP/TCP), `Host:` y `Port:`. Comparte
+las mismas StringVars que Master (los valores persisten al cambiar de modo).
+
+En **modo Slave** aparece `Slave ID:` (default 1) más el mismo `Trans:` con
+`Serial / UDP / TCP`. Para Serial usa el COM seleccionado; para UDP/TCP el
+`Host:` es la dirección de bind (`0.0.0.0` para aceptar de fuera). Al pulsar
+Start se abre **`SlaveRegisterEditor`** (CTkToplevel con treeview): doble clic
+en `Value` para editar — usa `encode_register_value` para empacar
+correctamente por `fmt` + `byteorder` + `wordorder` + `factor`. `bit` hace
+read-modify-write usando `mask`.
+4. **Log de tráfico** (área grande). Líneas con colores:
+   - **Azul** `[TX]` — peticiones (corto / con address explícito)
+   - **Verde** `[RX]` — respuestas (largo / con data_bytes)
+   - **Rojo** — frame con CRC error
+   - **Amarillo** — anotación inline `[name][value]` cuando se reconoce el registro
+
+Formato de línea:
+```
+[12:34:56.789] [RX] 01 03 04 41 66 33 33 6B A2  [Temperature][Product][230.4]
+```
+
+Formato de las anotaciones inline: **`[Category][Name][Value]`**.
+Las categorías típicas en el JSON del usuario son `Temperature`, `Setpoints`,
+`Counters`, `Variables`, `DIO`, `AIO`, `Alarms`.
+
+**Regla especial para alarmas** (registros con `category == "Alarms"`):
+- Si el bit está **activo** (valor truthy / 1) → se muestra `[Alarms][Name]` sin valor.
+- Si está **inactivo** (0) → se omite por completo.
+- Resto de registros mantienen el formato completo `[Category][Name][Value]`.
 
 ---
 
 ## Modos de Operación
 
-| Modo | Descripción | Puertos necesarios |
-|------|-------------|-------------------|
-| **Master** | La tool interroga esclavos (FC03 polling) | Port A |
-| **Slave** | La tool emula un dispositivo Modbus | Port A |
-| **Analyzer** | Sniffer pasivo, solo escucha | Port A |
-| **Analyzer + Bridge** | Relay bidireccional transparente | Port A + Port B |
+| Modo | Descripción | Engine |
+|------|-------------|--------|
+| **Sniffer** | Escucha pasiva en COM, no transmite | `AnalyzerEngine` |
+| **Master**  | Polling FC03 registro a registro (1 s por defecto). Transporte: **Serial / UDP / TCP** | `MasterEngine` + `SerialTransport` / `NetTransport` |
+| **Bridge**  | Encapsula RTU del COM en UDP/TCP hacia un slave software y reenvía las respuestas al COM | `SerialNetBridge` |
+| **Slave**   | Emula un slave Modbus; responde FC03/FC06/FC10 desde un bank editable. Transporte: **Serial / UDP / TCP** (server-side) | `SlaveEngine` + `SerialTransport` / `NetServerTransport` |
+
+Para reconocer registros en sniffer/bridge, el JSON cargado se usa como diccionario;
+no es obligatorio en estos modos pero sí en master.
 
 ---
 
@@ -81,10 +116,31 @@ modbus_tool/
 - `decode_frame(raw, direction, port_tag)` → `ModbusFrame`
 - `decode_register_value(data_bytes, fmt, byteorder, wordorder, factor, mask)`
   - Formatos: `float`, `int16`, `uint16`, `int32`, `uint32`, `bit`, `bool`
-- `BridgeEngine` — 2 hilos, reenvío prioritario antes del callback GUI
-- `AnalyzerEngine` — sniffer pasivo en 1 hilo
-- `MasterEngine` — polling cíclico con lista de registros
-- `SlaveEngine` — responde FC03/FC06/FC10, banco de registros editable
+- `read_frame(ser)` — lee un frame completo usando inter-character gap
+- `OperationMode.ANALYZER` / `OperationMode.MASTER` / `OperationMode.BRIDGE`
+- `AnalyzerEngine` — sniffer pasivo en 1 hilo, heurística TX/RX por longitud
+- `MasterEngine` — polling FC03 secuencial sobre un transport intercambiable
+  (`SerialTransport` o `NetTransport`). Pollea un registro, espera
+  `poll_interval` segundos (interrumpible vía `_stop_event.wait`), pasa al
+  siguiente. Al final de la lista vuelve al primero. `.stop()` cierra el
+  transport.
+- `SerialTransport` / `NetTransport` — adaptadores con `send/recv/close/tag`.
+  `NetTransport` encapsula UDP o TCP. En Windows, `recvfrom` UDP a un puerto
+  cerrado dispara `ConnectionResetError` → tratado como timeout.
+- `SerialNetBridge` — gateway COM ↔ UDP/TCP. Dos hilos (`serial→net` y
+  `net→serial`) con reenvío *prioritario* antes del callback al GUI para
+  minimizar latencia (RS485 half-duplex tiene timeouts ajustados). UDP usa
+  `sendto`/`recvfrom`; TCP usa `_read_socket_frame` (lector con inter-byte
+  silence al estilo RTU).
+- `SlaveEngine` — 1 hilo, `transport.recv()` → decode → si `slave_id` coincide
+  responde FC03/FC04/FC06/FC10. Bank: `Dict[int, int]` (address → uint16),
+  protegido por `_lock`. Métodos `set_register(addr, val)` y
+  `set_register_words(addr, words)` para edición desde el GUI.
+- `NetServerTransport` — server-side UDP/TCP (`bind`, y `listen+accept` para
+  TCP). `recv()` recuerda al último cliente; `send()` reenvía a ese cliente.
+- `encode_register_value(value, fmt, byteorder, wordorder, factor) -> List[int]`
+  — inverso de `decode_register_value`. Para `bit` devuelve `None` (la edición
+  hace read-modify-write con la máscara).
 
 ### `config_manager.py`
 - `load_config(path)` / `load_config_from_string(json_str)` → `ProjectConfig`
@@ -92,21 +148,32 @@ modbus_tool/
 - `RegisterDefinition`: name, category, slave_id, address, fmt, read_fc, write_fc,
   byteorder, wordorder, factor, mask, current_value
 - Parser robusto: maneja claves con espacios/colons (`"factor: "→"factor"`),
-  direcciones con prefijo (`:0x0071`→`0x0071`), wordorder case-insensitive
+  direcciones con prefijo (`":0x0071"→0x0071`), wordorder case-insensitive
+- `registers_by_address()` — índice rápido para anotación de frames
 
-### `virtual_bridge.py`
-- `VirtualBridgeServer(real_serial, tcp_port, on_data, on_status)`
-- TCP puro sin RFC2217 — bytes en bruto
-- Un cliente a la vez (RS485 es half-duplex)
-- Hilos `serial→tcp` y `tcp→serial` con reenvío prioritario
-- `on_data(bytes, direction)` → callback para el Traffic Monitor
-- `on_status(str)` → callback para el log de actividad
+### `gui_app.py`
+- Ventana única `ModbusApp` (sin `CTkTabview`).
+- Cola `_frame_queue` (Tk-safe) entre engine threads y el bucle GUI (`after(50, ...)`)
+- `_pending_tx: Dict[(slave_id, fc), (address, qty)]` — cache para mapear
+  RX (sin address) al registro de la última TX matching.
+- `_annotate(frame)` — rellena `frame.decoded_entries` con `[(category, name, value), …]`. Lista (no dict) para preservar orden y permitir mismo `name` en categorías distintas (ej. `Temperature.Product` y `Setpoints.Product`).
+- `_display_frame(frame)` — renderiza la línea con `[name][value]` en amarillo.
 
-### `bridge.py` (script cliente de ejemplo)
-- Socket TCP directo a `127.0.0.1:52000`
-- CRC-16 propio (sin dependencias de pymodbus)
-- Lee FC03 con timeout generoso (3s) y lectura acumulativa
-- Muestra float32 en ambos word-orders (Little y Big)
+---
+
+## Reconocimiento de registros (cómo se anotan los frames)
+
+Modbus RTU plantea un problema: la **respuesta** (RX) no contiene la dirección
+del registro, solo `[byte_count][data...]`. Para mapear RX → registro:
+
+1. Cuando llega un **TX** con address explícito (FC03 request, FC06 write…),
+   se guarda en `_pending_tx[(slave_id, fc)] = (address, qty)`.
+2. Cuando llega un **RX** sin address, se busca en el cache la entrada con
+   el mismo `(slave_id, fc)` y se decodifica `data_bytes` usando los
+   `RegisterDefinition` de esa address.
+
+El cache se limpia al hacer Start/Stop. En sniffer multi-slave funciona
+porque la clave incluye `slave_id`.
 
 ---
 
@@ -135,51 +202,47 @@ modbus_tool/
 ```
 
 **Quirks conocidos del JSON del usuario:**
-- Claves con espacios: `"factor: "`, `"timeout: "` → el parser los limpia automáticamente
-- Direcciones con prefijo: `":0x0071"` → el parser elimina el `:` inicial
-- `wordorder: "Endian_LITTLE"` (mayúsculas mixtas) → comparación case-insensitive
+- Claves con espacios: `"factor: "`, `"timeout: "` → el parser los limpia automáticamente.
+- Direcciones con prefijo: `":0x0071"` → el parser elimina el `:` inicial.
+- `wordorder: "Endian_LITTLE"` (mayúsculas mixtas) → comparación case-insensitive.
 
 ---
 
-## Estado Actual y Problemas Conocidos
+## Estado Actual
 
 ### ✅ Funcionando
-- GUI completa con 4 pestañas
-- Carga de JSON (incluido el formato real del usuario)
-- Virtual COM: servidor TCP puro en localhost:52000
-- bridge.py conecta y envía peticiones Modbus RTU
-- CRC-16 correcto
+- Ventana única con todos los controles visibles.
+- Carga de JSON (incluido el formato real del usuario con quirks).
+- Sniffer pasivo con anotación inline `[name][value]` en amarillo.
+- Master con polling FC03, mapeo TX/RX correcto, transporte Serial / UDP / TCP.
+- Bridge COM ↔ UDP/TCP con reenvío bidireccional y sniff simultáneo.
+- Slave emulado (FC03/FC06/FC10) sobre Serial / UDP / TCP con edición en vivo
+  de valores via `SlaveRegisterEditor`.
+- CRC-16 correcto, marcado en rojo si falla.
+- Pause / Clear / Save Log / filtro de texto.
 
 ### ⚠ Pendiente / En investigación
-- **Sin respuesta del slave**: el bridge.py envía TX correctamente pero recibe
-  `00 00 00` o nada. Causa probable: el dispositivo RS485 físico no está respondiendo
-  o el timing de COM1 necesita ajuste (el driver USB-VCP puede estar cerrándose)
-- **`serial→tcp thread terminado` en bucle**: indica que COM1 se cierra o el
-  cliente TCP se desconecta antes de recibir la respuesta
-- El label URL en Virtual COM sigue mostrando `rfc2217://...` — debería decir
-  `tcp://127.0.0.1:52000` o `socket://127.0.0.1:52000`
+- Heurística TX/RX por longitud (`<=8 bytes`) en sniffer puede fallar con
+  respuestas FC03 muy cortas (1 registro = 7 bytes con CRC).
+- No hay decodificación de FC01/FC02 (Read Coils, Read Discrete Inputs).
 
 ### 🔧 Mejoras pendientes posibles
-- Detector de baudrate automático
-- Test de loopback para verificar COM1 sin slave físico
-- Soporte para FC01 (Read Coils), FC02 (Read Discrete Inputs)
-- Exportar Register Map a CSV
-- Configuración de inter-frame gap ajustable
+- Detector de baudrate automático.
+- Soporte para FC01 (Read Coils), FC02 (Read Discrete Inputs).
+- Configuración de inter-frame gap ajustable.
+- Persistir últimos parámetros usados entre ejecuciones.
 
 ---
 
 ## Dependencias
 
 ```
-customtkinter>=5.2.0   # GUI
-pyserial>=3.5          # Serial + TCP socket URL handler
-pymodbus>=3.5.0        # (instalado pero bridge.py no lo usa — usa socket directo)
+customtkinter>=5.2.0
+pyserial>=3.5
 ```
 
 Instalar:
 ```bash
-pip install customtkinter pyserial pymodbus
-# o
 pip install -r requirements.txt
 ```
 
@@ -192,21 +255,29 @@ python main.py
 
 ## Decisiones de Diseño Importantes
 
-1. **TCP puro en lugar de RFC2217**: pyserial RFC2217 client/server tenía problemas
-   de handshake (`Remote does not seem to support RFC2217`). Se reemplazó por
-   socket TCP en bruto — más simple y compatible con cualquier código Python.
+1. **Ventana única, sin tabs**: el usuario quiere ver todo el tráfico y los
+   controles a la vez, sin cambiar de pestaña. Toda la información cabe en
+   un layout vertical compacto.
 
-2. **Reenvío prioritario en Bridge**: en `BridgeEngine` y `VirtualBridgeServer`,
-   los bytes se reenvían al destino ANTES de notificar a la GUI, para evitar
-   latencias que causen timeouts en dispositivos industriales.
+2. **Sniffer, Master, Bridge y Slave**: el viejo Bridge COM↔COM y su Virtual
+   COM RFC2217 fueron sustituidos. El Bridge actual es **COM↔UDP/TCP**. El
+   Slave actual es transport-agnóstico (Serial/UDP/TCP) y con edición en vivo
+   del banco de registros.
 
-3. **CRC en bridge.py sin pymodbus**: pymodbus 3.x cambió la API (`slave=` →
-   `unit=`, luego eliminado), causando errores. El bridge.py usa CRC propio con
-   socket directo, sin dependencias problemáticas.
+3. **UDP es el transporte preferido para Bridge**: 1 datagrama = 1 frame, sin
+   ambigüedad de framing. TCP funciona pero requiere reensamblado por silencio
+   inter-byte (`_read_socket_frame`). Los frames RTU van con CRC intacto en el
+   payload — **NO es Modbus TCP estándar** (sin cabecera MBAP).
 
-4. **Un solo cliente TCP a la vez**: RS485 es half-duplex, no tiene sentido
-   permitir múltiples masters simultáneos.
+4. **Anotación inline `[name][value]`**: en lugar de líneas separadas con
+   `↳ name: value`, el valor reconocido aparece en la misma línea que el raw
+   en amarillo. Más compacto y más fácil de leer en streams largos.
 
-5. **Parser JSON robusto**: el JSON real del usuario tiene claves malformadas
-   (`"factor: "` con espacio y dos puntos). El parser las normaliza en lugar de
-   fallar, para ser compatible con el firmware C existente del cliente.
+5. **Cache `_pending_tx` para mapear RX → registro**: las respuestas Modbus
+   RTU no incluyen la dirección, así que se mantiene un diccionario de la
+   última petición vista por `(slave_id, fc)`. Funciona bien en escenarios
+   half-duplex con ≤1 master por slave.
+
+6. **Parser JSON robusto**: el JSON real del usuario tiene claves malformadas
+   (`"factor: "` con espacio y dos puntos). El parser las normaliza en lugar
+   de fallar, para ser compatible con el firmware C existente del cliente.

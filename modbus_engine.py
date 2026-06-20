@@ -1,8 +1,9 @@
 """
 modbus_engine.py
-Core Modbus RTU communication logic: CRC, frame parsing, serial I/O, bridge threads.
+Core Modbus RTU communication logic: CRC, frame parsing, serial I/O, sniffer/master engines.
 """
 
+import socket
 import struct
 import threading
 import queue
@@ -75,7 +76,10 @@ class ModbusFrame:
     address: Optional[int]
     quantity: Optional[int]
     data_bytes: bytes
-    decoded_values: Dict[str, Any] = field(default_factory=dict)
+    # List of (category, name, value) tuples — preserves order and avoids
+    # name collisions across categories (e.g. Temperature/Product vs
+    # Setpoints/Product, both named "Product").
+    decoded_entries: List[Tuple[str, str, Any]] = field(default_factory=list)
     timestamp: float = field(default_factory=time.time)
     port_tag: str = ""
 
@@ -193,6 +197,48 @@ def decode_register_value(data_bytes: bytes, fmt: str,
     return None
 
 
+def encode_register_value(value: Any, fmt: str,
+                           byteorder: str = "Endian_Big",
+                           wordorder: str = "Endian_Little",
+                           factor: float = 1.0) -> Optional[List[int]]:
+    """Inverse of decode_register_value: pack a Python value into the uint16
+    word list to store at consecutive addresses in the slave bank. Returns
+    None if the format requires read-modify-write (e.g. 'bit')."""
+    fmt = (fmt or "").lower()
+    bo = '>' if 'big' in (byteorder or "").lower() else '<'
+    word_little = 'little' in (wordorder or "").lower()
+    factor = factor or 1.0
+
+    def _split32(packed: bytes) -> List[int]:
+        w0 = struct.unpack(bo + 'H', packed[0:2])[0]
+        w1 = struct.unpack(bo + 'H', packed[2:4])[0]
+        return [w1, w0] if word_little else [w0, w1]
+
+    try:
+        if fmt == 'float':
+            v = float(value) / factor
+            return _split32(struct.pack('>f', v))
+        if fmt in ('int16', 'int'):
+            v = int(float(value) / factor)
+            return [struct.unpack(bo + 'H', struct.pack(bo + 'h', v))[0]]
+        if fmt in ('uint16', 'uint'):
+            v = int(float(value) / factor) & 0xFFFF
+            return [v]
+        if fmt == 'int32':
+            v = int(float(value) / factor)
+            return _split32(struct.pack(bo + 'i', v))
+        if fmt == 'uint32':
+            v = int(float(value) / factor) & 0xFFFFFFFF
+            return _split32(struct.pack(bo + 'I', v))
+        if fmt == 'bool':
+            return [1 if str(value).strip().lower() in ('1', 'true', 'on', 'yes') else 0]
+        if fmt == 'bit':
+            return None  # caller must do read-modify-write using `mask`
+    except (struct.error, ValueError):
+        pass
+    return None
+
+
 # ─── Serial Port Helper ──────────────────────────────────────────────────────
 
 def read_frame(ser, inter_char_timeout: float = 0.02, max_bytes: int = 256) -> bytes:
@@ -230,70 +276,9 @@ def read_frame(ser, inter_char_timeout: float = 0.02, max_bytes: int = 256) -> b
 
 class OperationMode:
     MASTER = "Master"
+    ANALYZER = "Sniffer"
+    BRIDGE = "Bridge"
     SLAVE = "Slave"
-    ANALYZER = "Analyzer"
-    BRIDGE = "Analyzer + Bridge"
-
-
-# ─── Bridge Engine ───────────────────────────────────────────────────────────
-
-class BridgeEngine:
-    """Transparent bidirectional bridge between two serial ports."""
-
-    def __init__(self,
-                 port_master,
-                 port_slave,
-                 on_frame: Callable[[ModbusFrame], None],
-                 on_error: Callable[[str], None]):
-        self.port_master = port_master
-        self.port_slave = port_slave
-        self.on_frame = on_frame
-        self.on_error = on_error
-        self._stop_event = threading.Event()
-        self._threads: List[threading.Thread] = []
-
-    def start(self):
-        self._stop_event.clear()
-        t1 = threading.Thread(target=self._relay_loop,
-                              args=(self.port_master, self.port_slave, "TX"),
-                              daemon=True, name="bridge-m2s")
-        t2 = threading.Thread(target=self._relay_loop,
-                              args=(self.port_slave, self.port_master, "RX"),
-                              daemon=True, name="bridge-s2m")
-        self._threads = [t1, t2]
-        t1.start()
-        t2.start()
-
-    def stop(self):
-        self._stop_event.set()
-        for t in self._threads:
-            t.join(timeout=2.0)
-
-    def _relay_loop(self, src, dst, direction: str):
-        src_name = getattr(src, 'port', 'SRC')
-        dst_name = getattr(dst, 'port', 'DST')
-
-        while not self._stop_event.is_set():
-            try:
-                frame_bytes = read_frame(src)
-                if not frame_bytes:
-                    continue
-
-                # PRIORITY: Forward immediately before any processing
-                try:
-                    dst.write(frame_bytes)
-                except Exception as e:
-                    self.on_error(f"Bridge write error ({dst_name}): {e}")
-
-                # Then parse & notify GUI
-                frame = decode_frame(frame_bytes, direction, port_tag=src_name)
-                if frame:
-                    self.on_frame(frame)
-
-            except Exception as e:
-                if not self._stop_event.is_set():
-                    self.on_error(f"Bridge relay error ({src_name}): {e}")
-                    time.sleep(0.1)
 
 
 # ─── Analyzer Engine ─────────────────────────────────────────────────────────
@@ -340,18 +325,173 @@ class AnalyzerEngine:
                     time.sleep(0.1)
 
 
+# ─── Master Transport Adapters ───────────────────────────────────────────────
+#
+# MasterEngine talks to a "transport" object exposing send / recv / close / tag.
+# Two implementations: serial (RS485) and network (UDP/TCP with RTU encapsulated).
+
+class SerialTransport:
+    def __init__(self, ser):
+        self._ser = ser
+        self.tag = getattr(ser, 'port', '')
+
+    def send(self, data: bytes):
+        self._ser.write(data)
+
+    def recv(self) -> bytes:
+        return read_frame(self._ser)
+
+    def close(self):
+        try:
+            if self._ser and self._ser.is_open:
+                self._ser.close()
+        except Exception:
+            pass
+
+
+class NetTransport:
+    """UDP or TCP transport carrying raw RTU frames (CRC intact, no MBAP)."""
+
+    def __init__(self, host: str, port: int, transport: str,
+                 recv_timeout: float = 1.0):
+        self.host = host
+        self.port = port
+        self.transport = transport.upper()
+        self.tag = f"{self.transport}://{host}:{port}"
+        if self.transport == "UDP":
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._sock.bind(("", 0))
+            self._sock.settimeout(recv_timeout)
+        elif self.transport == "TCP":
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._sock.settimeout(3.0)
+            self._sock.connect((host, port))
+            self._sock.settimeout(recv_timeout)
+        else:
+            raise ValueError(f"Unsupported transport: {transport}")
+
+    def send(self, data: bytes):
+        if self.transport == "UDP":
+            self._sock.sendto(data, (self.host, self.port))
+        else:
+            self._sock.sendall(data)
+
+    def recv(self) -> bytes:
+        if self.transport == "UDP":
+            try:
+                data, _ = self._sock.recvfrom(1024)
+                return data
+            except (socket.timeout, ConnectionResetError, OSError):
+                # On Windows, sending UDP to a closed port surfaces as
+                # ConnectionResetError on the next recv. Treat as "no response".
+                return b''
+        else:
+            return _read_socket_frame(self._sock)
+
+    def close(self):
+        try:
+            self._sock.close()
+        except Exception:
+            pass
+
+
+class NetServerTransport:
+    """Server-side UDP/TCP transport for slave mode. `recv()` blocks until a
+    request arrives and remembers the sender; `send()` replies to that last
+    sender. Use with SlaveEngine."""
+
+    def __init__(self, bind_host: str, bind_port: int, transport: str,
+                 recv_timeout: float = 0.5):
+        self.transport = transport.upper()
+        self.bind_host = bind_host
+        self.bind_port = bind_port
+        self.tag = f"{self.transport}-listen://{bind_host}:{bind_port}"
+        self._last_addr: Optional[Tuple[str, int]] = None
+        self._conn: Optional[socket.socket] = None
+        if self.transport == "UDP":
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._sock.bind((bind_host, bind_port))
+            self._sock.settimeout(recv_timeout)
+            self._listen = None
+        elif self.transport == "TCP":
+            self._sock = None
+            self._listen = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._listen.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._listen.bind((bind_host, bind_port))
+            self._listen.listen(1)
+            self._listen.settimeout(recv_timeout)
+        else:
+            raise ValueError(f"Unsupported transport: {transport}")
+
+    def recv(self) -> bytes:
+        if self.transport == "UDP":
+            try:
+                data, addr = self._sock.recvfrom(1024)
+                self._last_addr = addr
+                return data
+            except (socket.timeout, ConnectionResetError, OSError):
+                return b''
+        else:  # TCP
+            if self._conn is None:
+                try:
+                    self._conn, _ = self._listen.accept()
+                    self._conn.settimeout(0.5)
+                except (socket.timeout, OSError):
+                    return b''
+            try:
+                data = _read_socket_frame(self._conn)
+                if not data:
+                    return b''
+                return data
+            except OSError:
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                self._conn = None
+                return b''
+
+    def send(self, data: bytes):
+        if self.transport == "UDP":
+            if self._last_addr is not None and self._sock:
+                try:
+                    self._sock.sendto(data, self._last_addr)
+                except OSError:
+                    pass
+        else:
+            if self._conn is not None:
+                try:
+                    self._conn.sendall(data)
+                except OSError:
+                    self._conn = None
+
+    def close(self):
+        for s in (self._conn, self._sock, self._listen):
+            if s is not None:
+                try:
+                    s.close()
+                except Exception:
+                    pass
+        self._conn = self._sock = self._listen = None
+
+
 # ─── Master Engine ───────────────────────────────────────────────────────────
 
 class MasterEngine:
-    """Polls slave devices based on register map definitions."""
+    """Polls slave devices based on register map definitions.
+
+    `transport` must expose: send(bytes), recv() -> bytes, close(), tag (str).
+    Use `SerialTransport` for RS485 or `NetTransport` for UDP/TCP slaves.
+    """
 
     def __init__(self,
-                 port,
+                 transport,
                  poll_list: List[Dict],
                  on_frame: Callable[[ModbusFrame], None],
                  on_error: Callable[[str], None],
                  poll_interval: float = 1.0):
-        self.port = port
+        self.transport = transport
         self.poll_list = poll_list
         self.on_frame = on_frame
         self.on_error = on_error
@@ -369,6 +509,10 @@ class MasterEngine:
         self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=2.0)
+        try:
+            self.transport.close()
+        except Exception:
+            pass
 
     def _poll_loop(self):
         while not self._stop_event.is_set():
@@ -379,8 +523,9 @@ class MasterEngine:
                     self._poll_register(reg)
                 except Exception as e:
                     self.on_error(f"Master poll error: {e}")
-                time.sleep(0.05)
-            time.sleep(self.poll_interval)
+                # Sleep `poll_interval` between each register (interruptible by Stop).
+                if self._stop_event.wait(self.poll_interval):
+                    break
 
     def _poll_register(self, reg: Dict):
         try:
@@ -394,17 +539,14 @@ class MasterEngine:
             req = struct.pack('>BBHH', slave_id, FC_READ_HOLDING, address, quantity)
             req = append_crc(req)
 
-            self.port.write(req)
-            tx_frame = decode_frame(req, direction="TX",
-                                    port_tag=getattr(self.port, 'port', ''))
+            self.transport.send(req)
+            tx_frame = decode_frame(req, direction="TX", port_tag=self.transport.tag)
             if tx_frame:
                 self.on_frame(tx_frame)
 
-            # Read response
-            resp_bytes = read_frame(self.port)
+            resp_bytes = self.transport.recv()
             if resp_bytes:
-                rx_frame = decode_frame(resp_bytes, direction="RX",
-                                        port_tag=getattr(self.port, 'port', ''))
+                rx_frame = decode_frame(resp_bytes, direction="RX", port_tag=self.transport.tag)
                 if rx_frame:
                     self.on_frame(rx_frame)
 
@@ -412,20 +554,176 @@ class MasterEngine:
             self.on_error(f"Poll error for {reg.get('name','?')}: {e}")
 
 
-# ─── Slave Engine ────────────────────────────────────────────────────────────
+# ─── Serial ↔ Network Bridge ─────────────────────────────────────────────────
 
-class SlaveEngine:
-    """Responds to master requests using an in-memory register bank."""
+def _read_socket_frame(sock: socket.socket,
+                       inter_char_timeout: float = 0.02,
+                       max_bytes: int = 512) -> bytes:
+    """Read one Modbus RTU frame from a TCP socket using inter-byte silence."""
+    buf = bytearray()
+    sock.settimeout(0.5)
+    try:
+        first = sock.recv(1)
+    except socket.timeout:
+        return b''
+    if not first:
+        return b''
+    buf.extend(first)
+    sock.settimeout(inter_char_timeout)
+    while True:
+        try:
+            chunk = sock.recv(max_bytes - len(buf))
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if len(buf) >= max_bytes:
+                break
+        except socket.timeout:
+            if len(buf) >= 4:
+                break
+            break
+    return bytes(buf)
+
+
+class SerialNetBridge:
+    """
+    Transparent bridge between a serial port (RTU master side) and a network
+    slave (UDP or TCP). Forwards each frame byte-for-byte and notifies the GUI
+    so it can sniff/decode in parallel.
+
+    Topology:
+        [Master RS485] ── COM ── [SerialNetBridge] ── UDP|TCP ── [Slave software]
+    """
+
+    UDP = "UDP"
+    TCP = "TCP"
 
     def __init__(self,
                  port,
+                 slave_host: str,
+                 slave_port: int,
+                 transport: str,
+                 on_frame: Callable[[ModbusFrame], None],
+                 on_error: Callable[[str], None]):
+        self.port = port
+        self.slave_host = slave_host
+        self.slave_port = slave_port
+        self.transport = transport.upper()
+        self.on_frame = on_frame
+        self.on_error = on_error
+        self._stop_event = threading.Event()
+        self._threads: List[threading.Thread] = []
+        self._sock: Optional[socket.socket] = None
+        self._slave_addr: Tuple[str, int] = (slave_host, slave_port)
+
+    def start(self):
+        self._stop_event.clear()
+        if self.transport == self.UDP:
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._sock.bind(("", 0))
+            self._sock.settimeout(0.1)
+        elif self.transport == self.TCP:
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._sock.settimeout(3.0)
+            self._sock.connect(self._slave_addr)
+        else:
+            raise ValueError(f"Unsupported transport: {self.transport}")
+
+        t1 = threading.Thread(target=self._serial_to_net, daemon=True, name="bridge-s2n")
+        t2 = threading.Thread(target=self._net_to_serial, daemon=True, name="bridge-n2s")
+        self._threads = [t1, t2]
+        t1.start()
+        t2.start()
+
+    def stop(self):
+        self._stop_event.set()
+        if self._sock:
+            try:
+                self._sock.close()
+            except Exception:
+                pass
+            self._sock = None
+        for t in self._threads:
+            t.join(timeout=2.0)
+
+    def _send_to_slave(self, data: bytes):
+        if not self._sock:
+            return
+        if self.transport == self.UDP:
+            self._sock.sendto(data, self._slave_addr)
+        else:
+            self._sock.sendall(data)
+
+    def _recv_from_slave(self) -> bytes:
+        if not self._sock:
+            return b''
+        if self.transport == self.UDP:
+            try:
+                data, _ = self._sock.recvfrom(1024)
+                return data
+            except (socket.timeout, ConnectionResetError, OSError):
+                return b''
+        else:
+            return _read_socket_frame(self._sock)
+
+    def _serial_to_net(self):
+        port_name = getattr(self.port, 'port', '?')
+        while not self._stop_event.is_set():
+            try:
+                frame_bytes = read_frame(self.port)
+                if not frame_bytes:
+                    continue
+                # PRIORITY: forward to slave before notifying GUI to keep
+                # half-duplex timing tight for industrial slaves.
+                try:
+                    self._send_to_slave(frame_bytes)
+                except Exception as e:
+                    self.on_error(f"Bridge send to slave failed: {e}")
+                frame = decode_frame(frame_bytes, direction="TX", port_tag=port_name)
+                if frame:
+                    self.on_frame(frame)
+            except Exception as e:
+                if not self._stop_event.is_set():
+                    self.on_error(f"Bridge serial→net error: {e}")
+                    time.sleep(0.1)
+
+    def _net_to_serial(self):
+        port_name = getattr(self.port, 'port', '?')
+        while not self._stop_event.is_set():
+            try:
+                data = self._recv_from_slave()
+                if not data:
+                    continue
+                # PRIORITY: write back to master immediately.
+                try:
+                    self.port.write(data)
+                except Exception as e:
+                    self.on_error(f"Bridge write to serial failed: {e}")
+                frame = decode_frame(data, direction="RX", port_tag=port_name)
+                if frame:
+                    self.on_frame(frame)
+            except Exception as e:
+                if not self._stop_event.is_set():
+                    self.on_error(f"Bridge net→serial error: {e}")
+                    time.sleep(0.1)
+
+
+# ─── Slave Engine ────────────────────────────────────────────────────────────
+
+class SlaveEngine:
+    """Responds to master requests using an in-memory register bank.
+    Works over any transport that exposes `recv()` / `send(bytes)` / `close()`:
+    use SerialTransport for RS485 or NetServerTransport for UDP/TCP."""
+
+    def __init__(self,
+                 transport,
                  slave_id: int,
                  register_bank: Dict[int, int],
                  on_frame: Callable[[ModbusFrame], None],
                  on_error: Callable[[str], None]):
-        self.port = port
+        self.transport = transport
         self.slave_id = slave_id
-        self.register_bank = register_bank  # address -> uint16 value
+        self.register_bank = register_bank  # address -> uint16
         self.on_frame = on_frame
         self.on_error = on_error
         self._stop_event = threading.Event()
@@ -435,6 +733,11 @@ class SlaveEngine:
     def set_register(self, address: int, value: int):
         with self._lock:
             self.register_bank[address] = value & 0xFFFF
+
+    def set_register_words(self, address: int, words: List[int]):
+        with self._lock:
+            for i, w in enumerate(words):
+                self.register_bank[address + i] = w & 0xFFFF
 
     def start(self):
         self._stop_event.clear()
@@ -446,29 +749,32 @@ class SlaveEngine:
         self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=2.0)
+        try:
+            self.transport.close()
+        except Exception:
+            pass
 
     def _serve_loop(self):
         while not self._stop_event.is_set():
             try:
-                req_bytes = read_frame(self.port)
-                if not req_bytes or len(req_bytes) < 6:
+                req = self.transport.recv()
+                if not req or len(req) < 6:
                     continue
 
-                req_frame = decode_frame(req_bytes, direction="TX",
-                                         port_tag=getattr(self.port, 'port', ''))
+                req_frame = decode_frame(req, direction="TX", port_tag=self.transport.tag)
                 if not req_frame or not req_frame.valid_crc:
                     continue
                 if req_frame.slave_id != self.slave_id:
+                    # Not for us; ignore but still surface for visibility.
+                    self.on_frame(req_frame)
                     continue
 
-                if req_frame:
-                    self.on_frame(req_frame)
+                self.on_frame(req_frame)
 
-                resp = self._build_response(req_bytes)
+                resp = self._build_response(req)
                 if resp:
-                    self.port.write(resp)
-                    resp_frame = decode_frame(resp, direction="RX",
-                                             port_tag=getattr(self.port, 'port', ''))
+                    self.transport.send(resp)
+                    resp_frame = decode_frame(resp, direction="RX", port_tag=self.transport.tag)
                     if resp_frame:
                         self.on_frame(resp_frame)
 
@@ -485,7 +791,7 @@ class SlaveEngine:
         addr = struct.unpack('>H', req[2:4])[0]
         qty  = struct.unpack('>H', req[4:6])[0]
 
-        if fc == FC_READ_HOLDING:
+        if fc == FC_READ_HOLDING or fc == FC_READ_INPUT:
             byte_count = qty * 2
             resp = bytearray([sid, fc, byte_count])
             with self._lock:
@@ -498,16 +804,15 @@ class SlaveEngine:
             val = struct.unpack('>H', req[4:6])[0]
             with self._lock:
                 self.register_bank[addr] = val
-            # Echo back
-            resp = req[:6]
-            return append_crc(resp)
+            # Echo the request (without CRC, then re-CRC).
+            return append_crc(req[:6])
 
         elif fc == FC_WRITE_MULTI_REGS and len(req) >= 7:
             byte_count = req[6]
             with self._lock:
                 for i in range(qty):
                     offset = 7 + i * 2
-                    if offset + 1 < len(req) - 2:
+                    if offset + 2 <= len(req) - 2:
                         val = struct.unpack('>H', req[offset:offset+2])[0]
                         self.register_bank[addr + i] = val
             resp = bytearray([sid, fc])

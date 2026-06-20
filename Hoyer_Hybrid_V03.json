@@ -1,0 +1,861 @@
+[
+  {
+    "mbc": [
+      {
+        "Equipment": [
+          {
+            "Name": "Hoyer_Hybrid_V03",
+            "Version": "1.0.0",
+            "Description": "Hoyer Hybrid 1.1 — ModBus/CAN heating system (ModBusHybrid_CAN_V03)",
+            "Date": "07052026",
+            "code": 7,
+            "Tag": "Hoyer_Hybrid_V03 PoC"
+          }
+        ]
+      },
+      {
+        "Connection": [
+          {
+            "Type": "Serial",
+            "COM": "COM1",
+            "Framer": "RTU",
+            "BaudRate": 9600,
+            "Parity": "None",
+            "Bytesize": 8,
+            "StopBits": 1,
+            "Timeout": 3000
+          }
+        ]
+      },
+      {
+        "ModBusMap": [
+          {
+            "Temperature": [
+              {
+                "Product": [
+                  {
+                    "sID": "15",
+                    "address": "0x0000",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Preflow": [
+                  {
+                    "sID": "15",
+                    "address": "0x0001",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Electric_Heater": [
+                  {
+                    "sID": "15",
+                    "address": "0x0003",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Ambient": [
+                  {
+                    "sID": "15",
+                    "address": "0x0004",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Webasto": [
+                  {
+                    "sID": "15",
+                    "address": "0x0005",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Return": [
+                  {
+                    "sID": "15",
+                    "address": "0x0006",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Setpoints": [
+              {
+                "Actual_Product": [
+                  {
+                    "sID": "15",
+                    "address": "0x0064",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Actual_Preflow": [
+                  {
+                    "sID": "15",
+                    "address": "0x0065",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Product": [
+                  {
+                    "sID": "15",
+                    "address": "0x0078",
+                    "format": "int16",
+                    "read": "notSupportedCommand",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "limits": "1-900",
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Preflow": [
+                  {
+                    "sID": "15",
+                    "address": "0x0079",
+                    "format": "int16",
+                    "read": "notSupportedCommand",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "limits": "100-950",
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Reset_Faults": [
+                  {
+                    "sID": "15",
+                    "address": "0x0082",
+                    "format": "int16",
+                    "read": "notSupportedCommand",
+                    "write": "Write_Holding_Register",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Alarms": [
+              {
+                "Fuse_Circulation_Pump": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0001","timeout":"N"}
+                ]
+              },
+              {
+                "Diesel_Fuel_Low": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0002","timeout":"N"}
+                ]
+              },
+              {
+                "Generator_Timeout": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0004","timeout":"N"}
+                ]
+              },
+              {
+                "PT100_Safety_Overtemp": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0008","timeout":"N"}
+                ]
+              },
+              {
+                "Electric_Heater_Breaker": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0010","timeout":"N"}
+                ]
+              },
+              {
+                "Diesel_Burner_Breaker": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0020","timeout":"N"}
+                ]
+              },
+              {
+                "Battery_CANBus_Fault": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0040","timeout":"N"}
+                ]
+              },
+              {
+                "Generator_General_Fault": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0080","timeout":"N"}
+                ]
+              },
+              {
+                "Webasto_Timeout": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0100","timeout":"N"}
+                ]
+              },
+              {
+                "F2_400V_Tripped": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0200","timeout":"N"}
+                ]
+              },
+              {
+                "PT100_Product_Fault": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0400","timeout":"N"}
+                ]
+              },
+              {
+                "PT100_Preflow_Fault": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0800","timeout":"N"}
+                ]
+              },
+              {
+                "Service_Due_Pump": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x1000","timeout":"N"}
+                ]
+              },
+              {
+                "Service_Due_Hatz_Generator": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x2000","timeout":"N"}
+                ]
+              },
+              {
+                "Service_Due_Electric_Heater": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x4000","timeout":"N"}
+                ]
+              },
+              {
+                "Service_Due_Diesel_Heater": [
+                  {"sID":"15","address":"0x001C","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x8000","timeout":"N"}
+                ]
+              },
+              {
+                "PT100_Ambient_Fault": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0001","timeout":"N"}
+                ]
+              },
+              {
+                "Service_Due_Hoyer_10Month": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0002","timeout":"N"}
+                ]
+              },
+              {
+                "Fuel_Sensor_Broken": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0004","timeout":"N"}
+                ]
+              },
+              {
+                "Circulation_Temp_Rise": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0008","timeout":"N"}
+                ]
+              },
+              {
+                "Circulation_Temp_Diff": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0010","timeout":"N"}
+                ]
+              },
+              {
+                "Pump_Current_Low_Warn": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0020","timeout":"N"}
+                ]
+              },
+              {
+                "Pump_Current_Low_Stop": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0040","timeout":"N"}
+                ]
+              },
+              {
+                "CANBus_Battery_Comm_Fault": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0080","timeout":"N"}
+                ]
+              },
+              {
+                "Overtemp_Relay_EHeater": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0100","timeout":"N"}
+                ]
+              },
+              {
+                "Overtemp_Relay_Burner": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0200","timeout":"N"}
+                ]
+              },
+              {
+                "TempDiff_EHeater_Backflow": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0400","timeout":"N"}
+                ]
+              },
+              {
+                "TempDiff_Burner_Backflow": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0800","timeout":"N"}
+                ]
+              },
+              {
+                "SystemFuse_F6_Tripped": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x1000","timeout":"N"}
+                ]
+              },
+              {
+                "F5_DieselPump_Fans_Tripped": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x2000","timeout":"N"}
+                ]
+              },
+              {
+                "Charger_No_Current": [
+                  {"sID":"15","address":"0x001D","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x4000","timeout":"N"}
+                ]
+              }
+            ]
+          },
+          {
+            "DIO": [
+              {
+                "DI_LIMITER_EHeater_NOK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0001","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Heating_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0002","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Diesel_Heating_On": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0004","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Fuse_Diesel_Burner_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0008","timeout":"N"}
+                ]
+              },
+              {
+                "DI_LIMITER_DHeater_NOK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0010","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Battery_Charge_Not": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0020","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Battery_Booter_Disable": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0040","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Generator_Not_Running": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0080","timeout":"N"}
+                ]
+              },
+              {
+                "DI_DieselMode": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0100","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Pump_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0200","timeout":"N"}
+                ]
+              },
+              {
+                "DI_DieselPump_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0400","timeout":"N"}
+                ]
+              },
+              {
+                "DI_SystemFuse_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0800","timeout":"N"}
+                ]
+              },
+              {
+                "DI_Glykollevel_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x1000","timeout":"N"}
+                ]
+              },
+              {
+                "DI_400V_Fuse_OK": [
+                  {"sID":"15","address":"0x001A","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x2000","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Heating_On": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0001","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Heating_Reset": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0002","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Generator_On": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0004","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Charger_On": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0008","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Pump_On": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0010","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Fan_1_Lower": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0020","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Fan_2_Upper": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0040","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Diesel_Pump_On": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0080","timeout":"N"}
+                ]
+              },
+              {
+                "DO_Burner_On": [
+                  {"sID":"15","address":"0x001B","format":"bit","read":"Read_Holding_Register","write":"notSupportedCommand","mask":"0x0100","timeout":"N"}
+                ]
+              }
+            ]
+          },
+          {
+            "AIO": [
+              {
+                "Fuel_Limit": [
+                  {
+                    "sID": "15",
+                    "address": "0x0002",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Battery_SOC": [
+                  {
+                    "sID": "15",
+                    "address": "0x0007",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Battery_Current": [
+                  {
+                    "sID": "15",
+                    "address": "0x0008",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 0.1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Circulation_Flow": [
+                  {
+                    "sID": "15",
+                    "address": "0x0017",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Counters": [
+              {
+                "Operating_Hours_Pump": [
+                  {"sID":"15","address":"0x000F","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Operating_Hours_Hatz": [
+                  {"sID":"15","address":"0x0010","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Operating_Hours_Electric_Heater": [
+                  {"sID":"15","address":"0x0011","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Operating_Hours_Webasto": [
+                  {"sID":"15","address":"0x0012","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Battery_Charge_Cycles": [
+                  {"sID":"15","address":"0x0013","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Service_Countdown_Pump_Hours": [
+                  {"sID":"15","address":"0x000A","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Service_Countdown_Hatz_Hours": [
+                  {"sID":"15","address":"0x000B","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Service_Countdown_Electric_Heater_Hours": [
+                  {"sID":"15","address":"0x000C","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Service_Countdown_Webasto_Hours": [
+                  {"sID":"15","address":"0x000D","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Service_Countdown_Hoyer_Days": [
+                  {"sID":"15","address":"0x000E","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_01": [
+                  {"sID":"15","address":"0x003E","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_02": [
+                  {"sID":"15","address":"0x003F","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_03": [
+                  {"sID":"15","address":"0x0040","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_04": [
+                  {"sID":"15","address":"0x0041","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_05": [
+                  {"sID":"15","address":"0x0042","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_06": [
+                  {"sID":"15","address":"0x0043","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_07": [
+                  {"sID":"15","address":"0x0044","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_08": [
+                  {"sID":"15","address":"0x0045","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_09": [
+                  {"sID":"15","address":"0x0046","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_10": [
+                  {"sID":"15","address":"0x0047","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_11": [
+                  {"sID":"15","address":"0x0048","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_12": [
+                  {"sID":"15","address":"0x0049","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_13": [
+                  {"sID":"15","address":"0x004A","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_14": [
+                  {"sID":"15","address":"0x004B","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_15": [
+                  {"sID":"15","address":"0x004C","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_16": [
+                  {"sID":"15","address":"0x004D","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_17": [
+                  {"sID":"15","address":"0x004E","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_18": [
+                  {"sID":"15","address":"0x004F","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_19": [
+                  {"sID":"15","address":"0x0050","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_20": [
+                  {"sID":"15","address":"0x0051","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_21": [
+                  {"sID":"15","address":"0x0052","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_22": [
+                  {"sID":"15","address":"0x0053","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_23": [
+                  {"sID":"15","address":"0x0054","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_24": [
+                  {"sID":"15","address":"0x0055","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_25": [
+                  {"sID":"15","address":"0x0056","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_26": [
+                  {"sID":"15","address":"0x0057","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_27": [
+                  {"sID":"15","address":"0x0058","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_28": [
+                  {"sID":"15","address":"0x0059","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_29": [
+                  {"sID":"15","address":"0x005A","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_30": [
+                  {"sID":"15","address":"0x005B","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_31": [
+                  {"sID":"15","address":"0x005C","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Fault_Counter_32": [
+                  {"sID":"15","address":"0x005D","format":"uint16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              }
+            ]
+          },
+          {
+            "Variables": [
+              {
+                "Actual_System_Mode": [
+                  {
+                    "sID": "15",
+                    "address": "0x0009",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "MachineType_HW_Version": [
+                  {
+                    "sID": "15",
+                    "address": "0x0014",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "SW_Version": [
+                  {
+                    "sID": "15",
+                    "address": "0x0015",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "MachineType": [
+                  {
+                    "sID": "15",
+                    "address": "0x0016",
+                    "format": "int16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Fault_Word_1": [
+                  {
+                    "sID": "15",
+                    "address": "0x001C",
+                    "format": "uint16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              },
+              {
+                "Fault_Word_2": [
+                  {
+                    "sID": "15",
+                    "address": "0x001D",
+                    "format": "uint16",
+                    "read": "Read_Holding_Register",
+                    "write": "notSupportedCommand",
+                    "byteorder": "Endian_Big",
+                    "wordorder": "Endian_Little",
+                    "factor": 1,
+                    "timeout": "N"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
