@@ -23,6 +23,9 @@ class RegisterDefinition:
     wordorder: str
     factor: float
     mask: Optional[str]
+    limits: Optional[str] = None    # raw-value range from the JSON, e.g. "1-900"
+    range_min: Optional[float] = None  # display-unit bound from setpoint_range_min
+    range_max: Optional[float] = None  # display-unit bound from setpoint_range_max
     current_value: Any = None
 
     @property
@@ -32,6 +35,20 @@ class RegisterDefinition:
     @property
     def is_writable(self) -> bool:
         return self.write_fc.lower() not in ('notsupportedcommand', 'none', '')
+
+    @property
+    def limits_range(self) -> Optional[tuple]:
+        """Parse the `limits` string ("1-900", "50-100"…) into (lo, hi) raw
+        values. Returns None when absent or unparseable."""
+        if not self.limits:
+            return None
+        m = re.match(r'^\s*(-?\d+(?:[.,]\d+)?)\s*[-–:…]+\s*(-?\d+(?:[.,]\d+)?)\s*$',
+                     str(self.limits))
+        if not m:
+            return None
+        lo = float(m.group(1).replace(',', '.'))
+        hi = float(m.group(2).replace(',', '.'))
+        return (lo, hi) if lo <= hi else (hi, lo)
 
 
 @dataclass
@@ -175,16 +192,46 @@ def _parse_modbus_map(map_list: List[Dict]) -> List[RegisterDefinition]:
                         wordorder  = cleaned.get('wordorder', 'Endian_Little'),
                         factor     = factor,
                         mask       = cleaned.get('mask', None),
+                        limits     = cleaned.get('limits', None),
                     ))
 
     return registers
 
 
-def load_config(json_path: str) -> ProjectConfig:
-    """Load and parse a project JSON configuration file."""
-    with open(json_path, 'r', encoding='utf-8') as f:
-        raw = json.load(f)
+def _flatten_named_values(lst: Any) -> Dict[str, float]:
+    """Flatten `[{"Product": 80.0}, {"Stirrer_1": 100.0}]` into a dict."""
+    out: Dict[str, float] = {}
+    if isinstance(lst, list):
+        for entry in lst:
+            if not isinstance(entry, dict):
+                continue
+            for k, v in entry.items():
+                try:
+                    out[_clean_key(k)] = float(v)
+                except (TypeError, ValueError):
+                    pass
+    return out
 
+
+def _apply_setpoint_ranges(config: 'ProjectConfig',
+                           rmin: Dict[str, float],
+                           rmax: Dict[str, float]) -> None:
+    """Attach setpoint_range_min/max (display units) to the registers they
+    name. Writable registers win when several share the name (the ranges
+    describe setpoints); otherwise every name match gets them."""
+    for name in set(rmin) | set(rmax):
+        matches = [r for r in config.registers
+                   if r.name == name and r.is_writable]
+        if not matches:
+            matches = [r for r in config.registers if r.name == name]
+        for r in matches:
+            if name in rmin:
+                r.range_min = rmin[name]
+            if name in rmax:
+                r.range_max = rmax[name]
+
+
+def _parse_root(raw: Any) -> ProjectConfig:
     config = ProjectConfig()
 
     # Top level is a list containing one dict with 'mbc' key
@@ -196,6 +243,8 @@ def load_config(json_path: str) -> ProjectConfig:
     if not mbc_list:
         return config
 
+    rmin: Dict[str, float] = {}
+    rmax: Dict[str, float] = {}
     for item in mbc_list:
         if not isinstance(item, dict):
             continue
@@ -205,34 +254,25 @@ def load_config(json_path: str) -> ProjectConfig:
             config.connection = _parse_connection(item['Connection'])
         elif 'ModBusMap' in item:
             config.registers = _parse_modbus_map(item['ModBusMap'])
+        elif 'setpoint_range_min' in item:
+            rmin = _flatten_named_values(item['setpoint_range_min'])
+        elif 'setpoint_range_max' in item:
+            rmax = _flatten_named_values(item['setpoint_range_max'])
 
+    _apply_setpoint_ranges(config, rmin, rmax)
     return config
+
+
+def load_config(json_path: str) -> ProjectConfig:
+    """Load and parse a project JSON configuration file."""
+    with open(json_path, 'r', encoding='utf-8') as f:
+        raw = json.load(f)
+    return _parse_root(raw)
 
 
 def load_config_from_string(json_str: str) -> ProjectConfig:
     """Load and parse a project JSON configuration from a string."""
-    raw = json.loads(json_str)
-    config = ProjectConfig()
-
-    root = raw
-    if isinstance(raw, list) and raw:
-        root = raw[0]
-
-    mbc_list = root.get('mbc', [])
-    if not mbc_list:
-        return config
-
-    for item in mbc_list:
-        if not isinstance(item, dict):
-            continue
-        if 'Equipment' in item:
-            config.equipment = _parse_equipment(item['Equipment'])
-        elif 'Connection' in item:
-            config.connection = _parse_connection(item['Connection'])
-        elif 'ModBusMap' in item:
-            config.registers = _parse_modbus_map(item['ModBusMap'])
-
-    return config
+    return _parse_root(json.loads(json_str))
 
 
 def create_sample_config() -> dict:

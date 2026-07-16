@@ -543,6 +543,146 @@
                     "timeout": "N"
                   }
                 ]
+              },
+              {
+                "Total_Batt_percentage": [
+                  {"sID":"15","address":"0x008C","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_current": [
+                  {"sID":"15","address":"0x008D","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_cell_voltage_min": [
+                  {"sID":"15","address":"0x008E","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_cell_voltage_max": [
+                  {"sID":"15","address":"0x008F","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_input_voltage": [
+                  {"sID":"15","address":"0x0090","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_total_voltage": [
+                  {"sID":"15","address":"0x0091","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_output_voltage": [
+                  {"sID":"15","address":"0x0092","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_ampere_hours": [
+                  {"sID":"15","address":"0x0093","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_temp_1": [
+                  {"sID":"15","address":"0x0094","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "Batt_temp_2": [
+                  {"sID":"15","address":"0x0095","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_temp_1": [
+                  {"sID":"15","address":"0x0096","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_temp_2": [
+                  {"sID":"15","address":"0x0097","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_1": [
+                  {"sID":"15","address":"0x009F","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_2": [
+                  {"sID":"15","address":"0x00A0","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_3": [
+                  {"sID":"15","address":"0x00A1","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_4": [
+                  {"sID":"15","address":"0x00A2","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_5": [
+                  {"sID":"15","address":"0x00A3","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_6": [
+                  {"sID":"15","address":"0x00A4","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_7": [
+                  {"sID":"15","address":"0x00A5","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_voltage_8": [
+                  {"sID":"15","address":"0x00A6","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_1": [
+                  {"sID":"15","address":"0x00A7","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_2": [
+                  {"sID":"15","address":"0x00A8","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_3": [
+                  {"sID":"15","address":"0x00A9","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_4": [
+                  {"sID":"15","address":"0x00AA","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_5": [
+                  {"sID":"15","address":"0x00AB","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_6": [
+                  {"sID":"15","address":"0x00AC","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_7": [
+                  {"sID":"15","address":"0x00AD","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
+              },
+              {
+                "cell_percentage_8": [
+                  {"sID":"15","address":"0x00AE","format":"int16","read":"Read_Holding_Register","write":"notSupportedCommand","byteorder":"Endian_Big","wordorder":"Endian_Little","factor":1,"timeout":"N"}
+                ]
               }
             ]
           },

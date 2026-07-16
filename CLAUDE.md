@@ -69,10 +69,44 @@ las mismas StringVars que Master (los valores persisten al cambiar de modo).
 En **modo Slave** aparece `Slave ID:` (default 1) más el mismo `Trans:` con
 `Serial / UDP / TCP`. Para Serial usa el COM seleccionado; para UDP/TCP el
 `Host:` es la dirección de bind (`0.0.0.0` para aceptar de fuera). Al pulsar
-Start se abre **`SlaveRegisterEditor`** (CTkToplevel con treeview): doble clic
-en `Value` para editar — usa `encode_register_value` para empacar
-correctamente por `fmt` + `byteorder` + `wordorder` + `factor`. `bit` hace
-read-modify-write usando `mask`.
+Start se monta **`SlaveRegisterEditor`** como **panel embebido** (CTkFrame)
+que ocupa la **mitad derecha** del área del log (50/50 vía `grid` con
+`uniform="half"`; el botón `📋 Editor` lo oculta/muestra). Edición **inline
+sin popups**: doble clic en `Value` superpone un `tk.Entry` sobre la celda —
+Enter aplica, Esc cancela, los errores salen en la línea de estado del panel.
+Usa `encode_register_value` para empacar correctamente por `fmt` +
+`byteorder` + `wordorder` + `factor`. `bit` hace read-modify-write usando
+`mask`. Las filas **leídas** por el master quedan con **fondo verde fijo**;
+las que reciben un **comando de escritura** (FC05/06/15/16) quedan con
+**fondo rojo fijo** (el rojo es prioritario: lecturas posteriores no lo
+borran). Columna **`Accepted`** (junto a `Value`): rango de valores aceptados en
+unidades de display, con prioridad por bound:
+`setpoint_range_min`/`setpoint_range_max` del JSON de config (ya en
+unidades de display) > `limits` (raw ×`factor`) > rango natural del
+formato (int16 → `-3276.8 … 3276.7` con factor 0.1; bit → `0 / 1`;
+float → `float`). La edición manual valida contra ese rango y rechaza
+con aviso en la línea de estado. Columnas **`Reads`** y
+**`Writes`** cuentan las consultas por tipo. Solo cuentan las peticiones (direction
+`TX`) — los ecos de respuesta de escritura no se doble-cuentan
+(`mark_read` en `SlaveRegisterEditor`). La tabla se lista **ordenada por
+dirección** (no por categoría del JSON); el iid de cada fila sigue siendo
+el índice del registro en la config. Columna **`Connect`** (la última):
+`NC` = sin conexión, o direcciones hex separadas por coma (`0x0064,0x0065`)
+— cuando el registro cambia (escritura del master o edición manual) sus
+palabras del banco se copian a los registros conectados y sus celdas
+`Value` se re-decodifican. Propagación de **un solo nivel** (las conexiones
+del destino no se siguen — sin bucles). Al conectar se propaga
+inmediatamente el valor actual.
+
+**Persistencia de sesión**: `session_state.json` (junto a la tool, en
+`.gitignore`; ruta overridable con env `MODBUS_TOOL_SESSION`). Se guarda con
+debounce de 400 ms cada vez que cambia cualquier control (trace sobre las
+StringVars) y con flush final en `on_closing`. Contiene: ruta del JSON de
+config cargado, todos los parámetros de UI (port, baud, parity, stop, data,
+timeout, mode, poll, slave_id, net host/port/transport, font size) y las
+conexiones entre registros (clave estable `"addr_hex|name"` → lista de hex).
+Al arrancar se restaura todo: config recargada, controles, y el editor Slave
+re-aplica las conexiones válidas al montarse.
 4. **Log de tráfico** (área grande). Líneas con colores:
    - **Azul** `[TX]` — peticiones (corto / con address explícito)
    - **Verde** `[RX]` — respuestas (largo / con data_bytes)
@@ -146,7 +180,14 @@ no es obligatorio en estos modos pero sí en master.
 - `load_config(path)` / `load_config_from_string(json_str)` → `ProjectConfig`
 - `ProjectConfig`: equipment, connection, registers (List[RegisterDefinition])
 - `RegisterDefinition`: name, category, slave_id, address, fmt, read_fc, write_fc,
-  byteorder, wordorder, factor, mask, current_value
+  byteorder, wordorder, factor, mask, limits, range_min, range_max, current_value
+  - `limits_range` (property): parsea `limits` ("1-900", "50-100") → `(lo, hi)`
+    en valores raw, o `None`
+- Bloques opcionales del mbc **`setpoint_range_min`** / **`setpoint_range_max`**:
+  `[{"Product": 80.0}, {"Stirrer_1": 100.0}, …]` — valores en unidades de
+  display, asignados por **nombre** a los registros (prioridad a los
+  escribibles cuando varios comparten nombre, p.ej. `Product` de Temperature
+  vs. el setpoint `Product`). Rellenan `range_min`/`range_max`.
 - Parser robusto: maneja claves con espacios/colons (`"factor: "→"factor"`),
   direcciones con prefijo (`":0x0071"→0x0071`), wordorder case-insensitive
 - `registers_by_address()` — índice rápido para anotación de frames
@@ -230,7 +271,6 @@ porque la clave incluye `slave_id`.
 - Detector de baudrate automático.
 - Soporte para FC01 (Read Coils), FC02 (Read Discrete Inputs).
 - Configuración de inter-frame gap ajustable.
-- Persistir últimos parámetros usados entre ejecuciones.
 
 ---
 
