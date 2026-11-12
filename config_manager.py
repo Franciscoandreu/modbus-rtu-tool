@@ -9,6 +9,24 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
 
+# Words occupied on the wire / in the slave bank, per format.
+_FORMAT_WORDS = {
+    'float': 2, 'int32': 2, 'uint32': 2,
+    'int64': 4, 'uint64': 4, 'double': 4,
+}
+
+# Read/write command name (as written in the JSON) -> Modbus data space.
+_SPACE_BY_COMMAND = {
+    'read_coil': 'coil', 'read_coils': 'coil',
+    'write_single_coil': 'coil', 'write_multiple_coils': 'coil',
+    'read_discrete_input': 'discrete', 'read_discrete_inputs': 'discrete',
+    'read_input_register': 'input', 'read_input_registers': 'input',
+    'read_holding_register': 'holding', 'read_holding_registers': 'holding',
+    'write_holding_register': 'holding', 'write_multiple_registers': 'holding',
+    'write_single_register': 'holding',
+}
+
+
 @dataclass
 class RegisterDefinition:
     name: str
@@ -16,7 +34,7 @@ class RegisterDefinition:
     slave_id: int
     address: int            # decimal
     address_hex: str        # "0x0071"
-    fmt: str                # float, int16, uint16, bit, bool …
+    fmt: str                # float, int16, uint16, int64, double, bit, bool …
     read_fc: str
     write_fc: str
     byteorder: str
@@ -24,8 +42,11 @@ class RegisterDefinition:
     factor: float
     mask: Optional[str]
     limits: Optional[str] = None    # raw-value range from the JSON, e.g. "1-900"
-    range_min: Optional[float] = None  # display-unit bound from setpoint_range_min
-    range_max: Optional[float] = None  # display-unit bound from setpoint_range_max
+    range_min: Optional[float] = None  # display-unit bound (setpoint_range_min / "min")
+    range_max: Optional[float] = None  # display-unit bound (setpoint_range_max / "max")
+    source: Optional[str] = None    # non-Modbus origin: hct_dio, hct_aio, const…
+    message: Optional[str] = None   # alarm text from the HCT-style schema
+    extras: Dict[str, Any] = field(default_factory=dict)  # schema keys we keep but don't act on
     current_value: Any = None
 
     @property
@@ -35,6 +56,30 @@ class RegisterDefinition:
     @property
     def is_writable(self) -> bool:
         return self.write_fc.lower() not in ('notsupportedcommand', 'none', '')
+
+    @property
+    def is_local(self) -> bool:
+        """True for registers served by the device itself (no Modbus address)."""
+        return self.source is not None
+
+    @property
+    def word_count(self) -> int:
+        """16-bit words this register occupies."""
+        return _FORMAT_WORDS.get((self.fmt or '').lower(), 1)
+
+    @property
+    def space(self) -> str:
+        """Modbus data space this register lives in: 'coil', 'discrete',
+        'input' or 'holding'. Coils and discrete inputs have their OWN address
+        space — coil 200 is not holding register 200."""
+        space = _SPACE_BY_COMMAND.get((self.read_fc or '').strip().lower())
+        if space is None:
+            space = _SPACE_BY_COMMAND.get((self.write_fc or '').strip().lower())
+        return space or 'holding'
+
+    @property
+    def is_bit_space(self) -> bool:
+        return self.space in ('coil', 'discrete')
 
     @property
     def limits_range(self) -> Optional[tuple]:
@@ -60,6 +105,7 @@ class ConnectionConfig:
     bytesize: int = 8
     stopbits: float = 1
     timeout: int = 50           # ms
+    slave_id: int = 1           # default sID for registers that omit it
 
 
 @dataclass
@@ -77,12 +123,19 @@ class ProjectConfig:
     equipment: EquipmentInfo = field(default_factory=EquipmentInfo)
     connection: ConnectionConfig = field(default_factory=ConnectionConfig)
     registers: List[RegisterDefinition] = field(default_factory=list)
+    # Optional `blocks` section: contiguous read groups the device expects
+    # ({sID, read, address, count}). Kept as-is; the tool polls per register.
+    blocks: List[Dict[str, Any]] = field(default_factory=list)
 
     def registers_by_address(self) -> Dict[int, List[RegisterDefinition]]:
         result: Dict[int, List[RegisterDefinition]] = {}
         for r in self.registers:
             result.setdefault(r.address, []).append(r)
         return result
+
+    def modbus_registers(self) -> List[RegisterDefinition]:
+        """Registers that actually live on the bus (locals excluded)."""
+        return [r for r in self.registers if not r.is_local]
 
 
 def _clean_key(k: str) -> str:
@@ -116,13 +169,18 @@ def _parse_connection(conn_list: List[Dict]) -> ConnectionConfig:
     }
     parity_raw = str(raw.get('Parity', 'None')).lower()
 
-    cfg.com_port  = raw.get('COM', 'COM1')
+    # Empty = the JSON doesn't pin a port, so the UI keeps the one in use.
+    cfg.com_port  = raw.get('COM', '')
     cfg.framer    = raw.get('Framer', 'RTU')
     cfg.baudrate  = int(raw.get('BaudRate', 9600))
     cfg.parity    = parity_map.get(parity_raw, 'N')
     cfg.bytesize  = int(raw.get('Bytesize', 8))
     cfg.stopbits  = float(raw.get('StopBits', 1))
     cfg.timeout   = int(raw.get('Timeout', 50))
+    try:
+        cfg.slave_id = int(raw.get('sID', 1))
+    except (TypeError, ValueError):
+        cfg.slave_id = 1
     return cfg
 
 
@@ -140,7 +198,52 @@ def _parse_equipment(eq_list: List[Dict]) -> EquipmentInfo:
     return info
 
 
-def _parse_modbus_map(map_list: List[Dict]) -> List[RegisterDefinition]:
+_WORD_ORDER_ALIASES = {
+    'high_first': 'Endian_Big',
+    'low_first':  'Endian_Little',
+    'big':        'Endian_Big',
+    'little':     'Endian_Little',
+}
+
+# Function codes addressing the coil / discrete-input space (1-bit data).
+_BIT_SPACE_FCS = ('read_coil', 'read_discrete_input',
+                  'write_single_coil', 'write_multiple_coils')
+
+# Keys the parser maps onto RegisterDefinition fields; the rest go to `extras`.
+_HANDLED_KEYS = {
+    'sID', 'address', 'format', 'read', 'write', 'byteorder', 'wordorder',
+    'word_order', 'factor', 'mask', 'bit', 'limits', 'min', 'max',
+    'source', 'message', 'timeout',
+}
+
+
+def _normalize_fc(value: Any, default: str = 'notSupportedCommand') -> str:
+    """A function-code field is a command name, or a bare `true` for the
+    HCT-style local I/O (`"write": true` on a device output)."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return 'Write_Local' if value else default
+    return str(value)
+
+
+def _normalize_wordorder(cleaned: Dict[str, Any]) -> str:
+    """Accept both `wordorder: Endian_Little` and `word_order: high_first`."""
+    raw = cleaned.get('wordorder', cleaned.get('word_order'))
+    if raw is None:
+        return 'Endian_Little'
+    return _WORD_ORDER_ALIASES.get(str(raw).strip().lower(), str(raw))
+
+
+def _normalize_bound(value: Any) -> Optional[float]:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_modbus_map(map_list: List[Dict],
+                      default_sid: int = 1) -> List[RegisterDefinition]:
     """
     The ModBusMap is a list of category dicts.
     Each category dict maps category_name -> list_of_register_dicts.
@@ -165,19 +268,47 @@ def _parse_modbus_map(map_list: List[Dict]) -> List[RegisterDefinition]:
                     # Clean keys (some have trailing spaces/colons in the example)
                     cleaned = {_clean_key(k): v for k, v in params.items()}
 
+                    src = cleaned.get('source')
+                    source = str(src) if src is not None else None
+
                     addr_raw  = cleaned.get('address', '0x0000')
                     addr_int  = _parse_address(addr_raw)
                     addr_hex  = f"0x{addr_int:04X}"
 
                     try:
-                        sid = int(cleaned.get('sID', 1))
+                        sid = int(cleaned.get('sID', default_sid))
                     except (ValueError, TypeError):
-                        sid = 1
+                        sid = default_sid
 
                     try:
                         factor = float(cleaned.get('factor', 1))
                     except (ValueError, TypeError):
                         factor = 1.0
+
+                    write_fc = _normalize_fc(cleaned.get('write'))
+                    if cleaned.get('read') is None and source is None:
+                        # Schemas that omit `read` on a plain readable register:
+                        # pick the space the write FC implies (coil vs holding).
+                        read_fc = ('Read_Coil' if 'coil' in write_fc.lower()
+                                   else 'Read_Holding_Register')
+                    else:
+                        read_fc = _normalize_fc(cleaned.get('read'))
+
+                    fmt_raw = cleaned.get('format')
+                    if fmt_raw is None:
+                        in_bit_space = (read_fc.lower() in _BIT_SPACE_FCS
+                                        or write_fc.lower() in _BIT_SPACE_FCS)
+                        fmt = 'bool' if in_bit_space else 'int16'
+                    else:
+                        fmt = str(fmt_raw).lower()
+
+                    # A bit index (`"bit": 14`) is an alternative spelling of a mask.
+                    mask = cleaned.get('mask')
+                    if mask is None and cleaned.get('bit') is not None:
+                        try:
+                            mask = 1 << int(cleaned['bit'])
+                        except (ValueError, TypeError):
+                            mask = None
 
                     registers.append(RegisterDefinition(
                         name       = reg_name,
@@ -185,14 +316,20 @@ def _parse_modbus_map(map_list: List[Dict]) -> List[RegisterDefinition]:
                         slave_id   = sid,
                         address    = addr_int,
                         address_hex= addr_hex,
-                        fmt        = str(cleaned.get('format', 'uint16')).lower(),
-                        read_fc    = cleaned.get('read', 'notSupportedCommand'),
-                        write_fc   = cleaned.get('write', 'notSupportedCommand'),
+                        fmt        = fmt,
+                        read_fc    = read_fc,
+                        write_fc   = write_fc,
                         byteorder  = cleaned.get('byteorder', 'Endian_Big'),
-                        wordorder  = cleaned.get('wordorder', 'Endian_Little'),
+                        wordorder  = _normalize_wordorder(cleaned),
                         factor     = factor,
-                        mask       = cleaned.get('mask', None),
+                        mask       = mask,
                         limits     = cleaned.get('limits', None),
+                        range_min  = _normalize_bound(cleaned.get('min')),
+                        range_max  = _normalize_bound(cleaned.get('max')),
+                        source     = source,
+                        message    = cleaned.get('message'),
+                        extras     = {k: v for k, v in cleaned.items()
+                                      if k not in _HANDLED_KEYS},
                     ))
 
     return registers
@@ -243,17 +380,25 @@ def _parse_root(raw: Any) -> ProjectConfig:
     if not mbc_list:
         return config
 
+    items = [i for i in mbc_list if isinstance(i, dict)]
+
+    # Connection first — it carries the default sID for registers that omit it.
+    for item in items:
+        if 'Connection' in item:
+            config.connection = _parse_connection(item['Connection'])
+
     rmin: Dict[str, float] = {}
     rmax: Dict[str, float] = {}
-    for item in mbc_list:
-        if not isinstance(item, dict):
-            continue
+    for item in items:
         if 'Equipment' in item:
             config.equipment = _parse_equipment(item['Equipment'])
-        elif 'Connection' in item:
-            config.connection = _parse_connection(item['Connection'])
         elif 'ModBusMap' in item:
-            config.registers = _parse_modbus_map(item['ModBusMap'])
+            config.registers = _parse_modbus_map(
+                item['ModBusMap'], default_sid=config.connection.slave_id)
+        elif 'blocks' in item:
+            raw_blocks = item['blocks']
+            if isinstance(raw_blocks, list):
+                config.blocks = [b for b in raw_blocks if isinstance(b, dict)]
         elif 'setpoint_range_min' in item:
             rmin = _flatten_named_values(item['setpoint_range_min'])
         elif 'setpoint_range_max' in item:

@@ -1,0 +1,124 @@
+[
+  {"mbc": [
+    {"Equipment": [{"Name": "HCT_TEST", "Version": "1.0.0", "Description": "HCT test script: every register kind, format, write and the local I/O (mbet=-1)", "Date": "26102026", "code": 65535, "Tag": "embedded"}]},
+    {"Connection": [{"BaudRate": 9600, "Timeout": 1000, "Delay": 10, "sID": 1}]},
+    {"ModBusMap": [
+      {"alarms": [
+        {"Equipment":[{"source":"hct_alarms","format":"bit","bit":0,"message":"HCT CHARGING ERROR"}]},
+        {"Equipment":[{"source":"hct_alarms","format":"bit","bit":18,"message":"HCT AI2 PROBE ERROR"}]},
+        {"Equipment":[{"source":"hct_alarms","format":"bit","bit":19,"message":"HCT AI3 PROBE ERROR"}]},
+        {"Equipment":[{"source":"hct_alarms","format":"bit","bit":20,"message":"HCT AI4 PROBE ERROR"}]},
+        {"Coil":[{"address":210,"read":"Read_Coil","message":"TEST COIL ALARM"}]},
+        {"Discrete":[{"address":305,"read":"Read_Discrete_Input","message":"TEST DISCRETE ALARM"}]},
+        {"Holding":[{"address":400,"format":"bit","mask":8,"message":"TEST HOLDING BIT ALARM"}]},
+        {"Input":[{"address":450,"format":"bit","mask":8,"read":"Read_Input_Register","message":"TEST INPUT BIT ALARM"}]},
+        {"Mapped":[{"address":460,"format":"uint16","read":"Read_Input_Register","map":[{"eq":[3,5],"out":1}],"default":0,"message":"TEST MAPPED ALARM"}]}
+      ]},
+      {"dio": [
+        {"DI1":[{"source":"hct_dio","format":"bit","bit":0}]},
+        {"DI2":[{"source":"hct_dio","format":"bit","bit":1}]},
+        {"DI3":[{"source":"hct_dio","format":"bit","bit":2}]},
+        {"Charging":[{"source":"hct_dio","format":"bit","bit":14}]},
+        {"External_Power":[{"source":"hct_dio","format":"bit","bit":15}]},
+        {"DO1":[{"source":"hct_dio","format":"bit","bit":16,"write":true}]},
+        {"DO2":[{"source":"hct_dio","format":"bit","bit":17,"write":true}]},
+        {"C0":[{"address":200,"read":"Read_Coil"}]},
+        {"C1":[{"address":201,"read":"Read_Coil"}]},
+        {"C4":[{"address":204,"read":"Read_Coil"}]},
+        {"C5":[{"address":205,"read":"Read_Coil"}]},
+        {"C6":[{"address":206,"read":"Read_Coil"}]},
+        {"C7":[{"address":207,"read":"Read_Coil"}]},
+        {"D0":[{"address":300,"read":"Read_Discrete_Input"}]},
+        {"D1":[{"address":301,"read":"Read_Discrete_Input"}]},
+        {"D4":[{"address":304,"read":"Read_Discrete_Input"}]},
+        {"D5":[{"address":305,"read":"Read_Discrete_Input"}]},
+        {"D6":[{"address":306,"read":"Read_Discrete_Input"}]},
+        {"D7":[{"address":307,"read":"Read_Discrete_Input"}]},
+        {"H1":[{"address":400,"format":"bit","mask":1}]},
+        {"H2":[{"address":400,"format":"bit","mask":2}]},
+        {"H3":[{"address":400,"format":"bit","mask":4}]},
+        {"HInv":[{"address":400,"format":"bit","mask":16,"invert":true}]},
+        {"I1":[{"address":450,"format":"bit","mask":1,"read":"Read_Input_Register"}]},
+        {"I2":[{"address":450,"format":"bit","mask":2,"read":"Read_Input_Register"}]},
+        {"Relay":[{"address":220,"read":"Read_Coil","write":"Write_Single_Coil"}]},
+        {"Lamp":[{"address":221,"write":"Write_Single_Coil","invert":true}]},
+        {"Out0":[{"address":222,"write":"Write_Multiple_Coils"}]},
+        {"Span1":[{"address":225,"write":"Write_Multiple_Coils","wspan":[224,4]}]},
+        {"Span2":[{"address":226,"write":"Write_Multiple_Coils","wspan":[224,4]}]},
+        {"Rmw1":[{"address":410,"format":"bit","mask":2,"write":"Write_Holding_Register","waddress":411,"wbase":410}]},
+        {"Rmw2":[{"address":410,"format":"bit","mask":4,"write":"Write_Holding_Register","waddress":412,"wmirror":15,"wpair":8}]}
+      ]},
+      {"measure": [
+        {"HR_I16":[{"address":0,"format":"int16"}]},
+        {"HR_U16":[{"address":1,"format":"uint16"}]},
+        {"HR_I16F":[{"address":2,"format":"int16","factor":0.1}]},
+        {"HR_I32":[{"address":4,"format":"int32"}]},
+        {"HR_U32":[{"address":6,"format":"uint32"}]},
+        {"HR_F32":[{"address":8,"format":"float"}]},
+        {"HR_I32H":[{"address":10,"format":"int32","word_order":"high_first"}]},
+        {"HR_U32H":[{"address":12,"format":"uint32","word_order":"high_first"}]},
+        {"HR_F32H":[{"address":14,"format":"float","word_order":"high_first"}]},
+        {"HR_I64":[{"address":16,"format":"int64"}]},
+        {"HR_U64":[{"address":20,"format":"uint64"}]},
+        {"HR_DBL":[{"address":24,"format":"double"}]},
+        {"HR_I64H":[{"address":28,"format":"int64","word_order":"high_first"}]},
+        {"HR_U64H":[{"address":32,"format":"uint64","word_order":"high_first"}]},
+        {"HR_DBLH":[{"address":36,"format":"double","word_order":"high_first"}]},
+        {"HR_I32S":[{"address":40,"format":"int32","factor":0.01}]},
+        {"IR_I16":[{"address":100,"format":"int16","read":"Read_Input_Register"}]},
+        {"IR_U16":[{"address":101,"format":"uint16","read":"Read_Input_Register"}]},
+        {"IR_I16F":[{"address":102,"format":"int16","factor":0.1,"read":"Read_Input_Register","deadband":0.5}]},
+        {"IR_I32":[{"address":104,"format":"int32","read":"Read_Input_Register"}]},
+        {"IR_U32":[{"address":106,"format":"uint32","read":"Read_Input_Register"}]},
+        {"IR_F32":[{"address":108,"format":"float","read":"Read_Input_Register"}]},
+        {"IR_I32H":[{"address":110,"format":"int32","word_order":"high_first","read":"Read_Input_Register"}]},
+        {"IR_U32H":[{"address":112,"format":"uint32","word_order":"high_first","read":"Read_Input_Register"}]},
+        {"IR_F32H":[{"address":114,"format":"float","word_order":"high_first","read":"Read_Input_Register"}]},
+        {"IR_I64":[{"address":116,"format":"int64","read":"Read_Input_Register"}]},
+        {"IR_U64":[{"address":120,"format":"uint64","read":"Read_Input_Register"}]},
+        {"IR_DBL":[{"address":124,"format":"double","read":"Read_Input_Register"}]},
+        {"IR_I64H":[{"address":128,"format":"int64","word_order":"high_first","read":"Read_Input_Register"}]},
+        {"IR_U64H":[{"address":132,"format":"uint64","word_order":"high_first","read":"Read_Input_Register"}]},
+        {"IR_DBLH":[{"address":136,"format":"double","word_order":"high_first","read":"Read_Input_Register"}]}
+      ]},
+      {"setpoint": [
+        {"SP_I16":[{"address":500,"factor":0.1,"write":"Write_Holding_Register","min":-50,"max":250}]},
+        {"SP_FC16":[{"address":501,"write":"Write_Multiple_Registers","min":0,"max":100}]},
+        {"SP_I32":[{"address":502,"format":"int32","write":"Write_Holding_Register","min":-1000,"max":1000}]},
+        {"SP_F32":[{"address":504,"format":"float","write":"Write_Holding_Register","min":-50,"max":950}]},
+        {"SP_F32H":[{"address":506,"format":"float","word_order":"high_first","write":"Write_Holding_Register","min":-50,"max":950}]},
+        {"SP_SPAN":[{"address":511,"write":"Write_Holding_Register","min":0,"max":500,"wspan":[510,3]}]},
+        {"SP_REF":[{"address":530,"factor":0.1,"write":"Write_Holding_Register","min":-50,"max":250,"min_ref":"setpoint_range_min","max_ref":"setpoint_range_max"}]}
+      ]},
+      {"setpoint_range_min": [
+        {"SP_REF":[{"address":531,"factor":0.1}]}
+      ]},
+      {"setpoint_range_max": [
+        {"SP_REF":[{"address":532,"factor":0.1}]}
+      ]},
+      {"hysteresis": [
+        {"SP_I16":[{"address":520,"factor":0.1,"write":"Write_Holding_Register","pct_of":"setpoint"}]}
+      ]},
+      {"variable": [
+        {"Mode":[{"address":540,"format":"uint16","map":[{"eq":0,"out":10},{"eq":1,"out":20},{"eq":[2,3],"out":30}],"default":-1}]},
+        {"Const1":[{"source":"const","value":42.5}]}
+      ]},
+      {"aio": [
+        {"AI1":[{"source":"hct_aio","channel":0}]},
+        {"AI2":[{"source":"hct_aio","channel":1}]},
+        {"AI3":[{"source":"hct_aio","channel":2}]},
+        {"AI4":[{"source":"hct_aio","channel":3}]}
+      ]}
+    ]},
+    {"blocks": [
+      {"sID":1,"read":"Read_Holding_Register","address":4,"count":36},
+      {"sID":1,"read":"Read_Input_Register","address":104,"count":36},
+      {"sID":1,"read":"Read_Coil","address":204,"count":24},
+      {"sID":1,"read":"Read_Discrete_Input","address":304,"count":8},
+      {"sID":1,"read":"Read_Holding_Register","address":400,"count":13},
+      {"sID":1,"read":"Read_Input_Register","address":450,"count":11},
+      {"sID":1,"read":"Read_Holding_Register","address":500,"count":13},
+      {"sID":1,"read":"Read_Holding_Register","address":520,"count":21}
+    ]}
+  ]}
+]

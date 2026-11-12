@@ -22,10 +22,10 @@ La tool tiene cuatro modos:
 - **Bridge**: encapsula el RTU del COM dentro de UDP/TCP hacia un slave software
   (y viceversa), sniffeando todo en paralelo. UDP es el transporte preferido
   (1 datagrama = 1 frame, sin problemas de framing).
-- **Slave**: la tool emula un slave Modbus. Responde a FC03/FC06/FC10 usando un
-  banco de registros en memoria construido desde el JSON. Editable en vivo via
-  ventana auxiliar (doble clic en `Value`). Transporte: Serial / UDP / TCP
-  (server-side: bind+listen).
+- **Slave**: la tool emula un slave Modbus. Responde a **FC01/FC02/FC03/FC04/
+  FC05/FC06/FC0F/FC10** usando **cuatro bancos** en memoria (uno por espacio de
+  datos) construidos desde el JSON. Editable en vivo en el panel lateral (doble
+  clic en `Value`). Transporte: Serial / UDP / TCP (server-side: bind+listen).
 
 ---
 
@@ -39,6 +39,11 @@ modbus_tool/
 ├── config_manager.py    # Parser JSON de configuración de registros
 ├── config_sample.json   # Config de ejemplo
 ├── Esserts_mJumoT.json  # Config real del usuario (COM11, 9600, slave ID=1)
+├── Hoyer_Hybrid_V03.json        # Hoyer Hybrid 1.1 (sID 15)
+├── GFlex2Agitator.json          # Loebbe GFlex 2 stirrers, mbet 23 (sID 15)
+├── GFlexDualStirrer.json        # Igual que el anterior + setpoint ranges (test)
+├── NTTank_THS_E30.json          # NTTank THS E30
+├── HCT_TEST.json        # Config universal de test (esquema HCT, ver abajo)
 └── requirements.txt     # customtkinter, pyserial
 ```
 
@@ -98,6 +103,31 @@ palabras del banco se copian a los registros conectados y sus celdas
 del destino no se siguen — sin bucles). Al conectar se propaga
 inmediatamente el valor actual.
 
+**Valores iniciales y simulación**: los bancos ya no arrancan a 0. Cada
+registro numérico empieza en el **punto medio** de `sim_range` (el rango
+`Accepted`; si solo hay rango de tipo se descarta la mitad negativa —si no, el
+medio volvería a ser 0— y un float sin límites usa `0…100`). Bits, bools,
+coils/discretos, categoría `Alarms` y las palabras que contienen filas `bit`
+(palabras de estado) quedan a 0, así no salta ninguna alarma sola. El switch
+**`Simular`** de la cabecera del panel (persistido en la sesión como
+`slave_sim`, activo por defecto) hace cada 1 s un *random walk* (±2 % del
+rango, mínimo una cuenta raw) de los registros numéricos **de solo lectura**.
+No se tocan: los escribibles (setpoints, que mantienen su valor hasta que el
+master los escribe), las filas escritas por el master (rojas), las editadas a
+mano (`_pinned_rows`) ni los destinos de una conexión.
+
+Los registros **locales** (`is_local`, con `source`) se listan con `(fuente)`
+en la columna Address en vez de `0x0000`, no se pueden editar ni conectar, no
+entran en los bancos del slave (`_build_slave_banks`) ni en el polling de
+Master, y nunca se marcan como leídos/escritos por el master.
+
+La tabla se agrupa por **espacio de datos** (holding → input → coil → discrete,
+locales al final) y dentro de cada uno por dirección. Las direcciones que no son
+holding llevan prefijo: `I:0x0064` (input), `C:0x00C8` (coil), `D:0x012C`
+(discrete). Editar una fila de coil/discrete escribe el bit en su banco, y una
+petición solo marca/cuenta los registros de **su** espacio (un FC01 a 200 no
+toca el holding 200).
+
 **Persistencia de sesión**: `session_state.json` (junto a la tool, en
 `.gitignore`; ruta overridable con env `MODBUS_TOOL_SESSION`). Se guarda con
 debounce de 400 ms cada vez que cambia cualquier control (trace sobre las
@@ -134,9 +164,29 @@ Las categorías típicas en el JSON del usuario son `Temperature`, `Setpoints`,
 | Modo | Descripción | Engine |
 |------|-------------|--------|
 | **Sniffer** | Escucha pasiva en COM, no transmite | `AnalyzerEngine` |
-| **Master**  | Polling FC03 registro a registro (1 s por defecto). Transporte: **Serial / UDP / TCP** | `MasterEngine` + `SerialTransport` / `NetTransport` |
+| **Master**  | Polling registro a registro (1 s por defecto) **con la función que declara cada registro** (FC01/02/03/04). Transporte: **Serial / UDP / TCP** | `MasterEngine` + `SerialTransport` / `NetTransport` |
 | **Bridge**  | Encapsula RTU del COM en UDP/TCP hacia un slave software y reenvía las respuestas al COM | `SerialNetBridge` |
-| **Slave**   | Emula un slave Modbus; responde FC03/FC06/FC10 desde un bank editable. Transporte: **Serial / UDP / TCP** (server-side) | `SlaveEngine` + `SerialTransport` / `NetServerTransport` |
+| **Slave**   | Emula un slave Modbus; responde FC01/02/03/04/05/06/0F/10 desde 4 bancos editables. Transporte: **Serial / UDP / TCP** (server-side) | `SlaveEngine` + `SerialTransport` / `NetServerTransport` |
+
+### Espacios de datos Modbus
+
+Los cuatro espacios son **independientes**: el coil 200 no es el holding 200.
+
+| Espacio | Lectura | Escritura | Banco |
+|---|---|---|---|
+| `holding`  | FC03 | FC06 / FC10 | `SlaveEngine.register_bank` |
+| `input`    | FC04 | — (solo lectura) | `SlaveEngine.input_bank` |
+| `coil`     | FC01 | FC05 / FC0F | `SlaveEngine.coil_bank` |
+| `discrete` | FC02 | — (solo lectura) | `SlaveEngine.discrete_bank` |
+
+`RegisterDefinition.space` deduce el espacio del comando `read` (o del `write`
+si no hay `read`). `SlaveEngine.bank(space)`, `set_register(addr, val, space)` y
+`set_register_words(addr, words, space)` operan sobre el banco que toca; el
+default es `holding`, así que todas las llamadas antiguas siguen valiendo.
+**Compatibilidad**: si no hay ningún input register definido, FC04 se sirve del
+banco holding (que es como se comportaba antes de separar los espacios).
+El slave devuelve **excepciones** Modbus reales (01 función ilegal, 03 valor
+ilegal) en vez de callarse.
 
 Para reconocer registros en sniffer/bridge, el JSON cargado se usa como diccionario;
 no es obligatorio en estos modos pero sí en master.
@@ -149,7 +199,11 @@ no es obligatorio en estos modos pero sí en master.
 - `crc16_modbus(data)` / `append_crc(data)` / `check_crc(data)`
 - `decode_frame(raw, direction, port_tag)` → `ModbusFrame`
 - `decode_register_value(data_bytes, fmt, byteorder, wordorder, factor, mask)`
-  - Formatos: `float`, `int16`, `uint16`, `int32`, `uint32`, `bit`, `bool`
+  - Formatos: `float`, `double`, `int16`, `uint16`, `int32`, `uint32`,
+    `int64`, `uint64`, `bit`, `bool`
+  - **Todos** los formatos multi-palabra respetan `wordorder` (`Endian_Little`
+    = palabra baja primero). Antes solo lo hacía `float`; `int32`/`uint32` lo
+    ignoraban.
 - `read_frame(ser)` — lee un frame completo usando inter-character gap
 - `OperationMode.ANALYZER` / `OperationMode.MASTER` / `OperationMode.BRIDGE`
 - `AnalyzerEngine` — sniffer pasivo en 1 hilo, heurística TX/RX por longitud
@@ -167,9 +221,17 @@ no es obligatorio en estos modos pero sí en master.
   `sendto`/`recvfrom`; TCP usa `_read_socket_frame` (lector con inter-byte
   silence al estilo RTU).
 - `SlaveEngine` — 1 hilo, `transport.recv()` → decode → si `slave_id` coincide
-  responde FC03/FC04/FC06/FC10. Bank: `Dict[int, int]` (address → uint16),
-  protegido por `_lock`. Métodos `set_register(addr, val)` y
-  `set_register_words(addr, words)` para edición desde el GUI.
+  responde FC01/FC02/FC03/FC04/FC05/FC06/FC0F/FC10 (ver *Espacios de datos*).
+  Cada banco es `Dict[int, int]`, protegido por `_lock`. Métodos
+  `bank(space)`, `set_register(addr, val, space)` y
+  `set_register_words(addr, words, space)` para edición desde el GUI.
+- `pack_bits(values)` / `unpack_bits(data, count)` — empaquetado LSB-first de
+  coils, como exigen FC01/FC02/FC0F.
+- `space_for_fc(fc)` — función code → `'coil'|'discrete'|'input'|'holding'`.
+- `decode_frame` distingue petición de respuesta **por `direction`**: un RX
+  siempre se parsea como respuesta (antes una respuesta con ≥4 bytes de payload
+  —p.ej. FC03 de 2 registros— se malinterpretaba como petición y daba una
+  dirección basura).
 - `NetServerTransport` — server-side UDP/TCP (`bind`, y `listen+accept` para
   TCP). `recv()` recuerda al último cliente; `send()` reenvía a ese cliente.
 - `encode_register_value(value, fmt, byteorder, wordorder, factor) -> List[int]`
@@ -180,9 +242,22 @@ no es obligatorio en estos modos pero sí en master.
 - `load_config(path)` / `load_config_from_string(json_str)` → `ProjectConfig`
 - `ProjectConfig`: equipment, connection, registers (List[RegisterDefinition])
 - `RegisterDefinition`: name, category, slave_id, address, fmt, read_fc, write_fc,
-  byteorder, wordorder, factor, mask, limits, range_min, range_max, current_value
+  byteorder, wordorder, factor, mask, limits, range_min, range_max, source,
+  message, extras, current_value
   - `limits_range` (property): parsea `limits` ("1-900", "50-100") → `(lo, hi)`
     en valores raw, o `None`
+  - `word_count` (property): palabras de 16 bits que ocupa (float/int32 = 2,
+    int64/uint64/double = 4, resto 1). Úsala en vez de listas de formatos.
+  - `is_local` (property): `True` si el registro tiene `source` (lo sirve el
+    propio equipo, **no** tiene dirección Modbus).
+  - `space` / `is_bit_space` (properties): espacio de datos Modbus deducido del
+    comando `read` (o del `write` si no hay `read`).
+- `ProjectConfig.blocks`: sección opcional `blocks` del mbc (grupos de lectura
+  contiguos `{sID, read, address, count}`). Se guarda tal cual; la tool sigue
+  polleando registro a registro.
+- `ProjectConfig.modbus_registers()`: registros que sí están en el bus.
+- `ConnectionConfig.slave_id`: `sID` del bloque Connection; es el default para
+  los registros que no declaran el suyo.
 - Bloques opcionales del mbc **`setpoint_range_min`** / **`setpoint_range_max`**:
   `[{"Product": 80.0}, {"Stirrer_1": 100.0}, …]` — valores en unidades de
   display, asignados por **nombre** a los registros (prioridad a los
@@ -191,6 +266,32 @@ no es obligatorio en estos modos pero sí en master.
 - Parser robusto: maneja claves con espacios/colons (`"factor: "→"factor"`),
   direcciones con prefijo (`":0x0071"→0x0071`), wordorder case-insensitive
 - `registers_by_address()` — índice rápido para anotación de frames
+
+#### Variante de esquema "HCT" (ver `HCT_TEST.json`)
+
+El parser acepta además la forma que usa el firmware HCT, sin tocar la antigua:
+
+| Clave HCT | Se mapea a | Notas |
+|---|---|---|
+| `word_order: "high_first"` | `wordorder: Endian_Big` | `low_first` → `Endian_Little` |
+| `bit: 14` | `mask = 1 << 14` | alternativa a `mask` |
+| `write: true` | `write_fc = "Write_Local"` | salida local; **ojo**: antes un bool reventaba `is_writable` |
+| `min` / `max` | `range_min` / `range_max` | en unidades de display, como los `setpoint_range_*` |
+| `source: hct_dio\|hct_aio\|hct_alarms\|const` | `source` → `is_local` | sin dirección de bus |
+| `message` | `message` | texto de alarma |
+| `address: 500` (int) | igual que `"0x01F4"` | ya soportado |
+| resto (`invert`, `wspan`, `waddress`, `wbase`, `wmirror`, `wpair`, `deadband`, `pct_of`, `map`, `default`, `channel`, `value`, `min_ref`, `max_ref`) | `extras` | se conservan; la tool no actúa sobre ellos |
+
+Defaults cuando la clave falta (ninguna config previa omite `read`/`format`,
+así que esto solo afecta al esquema nuevo):
+- `read` ausente y sin `source` → `Read_Coil` si el `write` es de coils, si no
+  `Read_Holding_Register`.
+- `format` ausente → `bool` si el FC es del espacio de coils/discretos, si no
+  `int16`.
+
+En `ModBusMap`, `setpoint_range_min`/`setpoint_range_max` pueden aparecer como
+**categorías** (registros reales que llevan el límite en runtime, referenciados
+con `min_ref`/`max_ref`) — distinto de los bloques mbc con valores literales.
 
 ### `gui_app.py`
 - Ventana única `ModbusApp` (sin `CTkTabview`).
@@ -255,21 +356,26 @@ porque la clave incluye `slave_id`.
 - Ventana única con todos los controles visibles.
 - Carga de JSON (incluido el formato real del usuario con quirks).
 - Sniffer pasivo con anotación inline `[name][value]` en amarillo.
-- Master con polling FC03, mapeo TX/RX correcto, transporte Serial / UDP / TCP.
+- Master con polling FC01/FC02/FC03/FC04 según el registro, mapeo TX/RX
+  correcto, transporte Serial / UDP / TCP.
 - Bridge COM ↔ UDP/TCP con reenvío bidireccional y sniff simultáneo.
-- Slave emulado (FC03/FC06/FC10) sobre Serial / UDP / TCP con edición en vivo
-  de valores via `SlaveRegisterEditor`.
+- Slave emulado (FC01/02/03/04/05/06/0F/10, 4 espacios de datos separados y
+  excepciones Modbus) sobre Serial / UDP / TCP, con edición en vivo de valores
+  via `SlaveRegisterEditor`.
 - CRC-16 correcto, marcado en rojo si falla.
 - Pause / Clear / Save Log / filtro de texto.
 
 ### ⚠ Pendiente / En investigación
 - Heurística TX/RX por longitud (`<=8 bytes`) en sniffer puede fallar con
   respuestas FC03 muy cortas (1 registro = 7 bytes con CRC).
-- No hay decodificación de FC01/FC02 (Read Coils, Read Discrete Inputs).
+- El `blocks` del JSON se parsea pero no se usa: Master pollea registro a
+  registro, no por bloques contiguos. (La **anotación** sí reparte una respuesta
+  multi-registro entre todos los registros que cubre, así que sniffear a un
+  master que lee por bloques se lee bien.)
 
 ### 🔧 Mejoras pendientes posibles
 - Detector de baudrate automático.
-- Soporte para FC01 (Read Coils), FC02 (Read Discrete Inputs).
+- Polling por bloques en Master usando la sección `blocks`.
 - Configuración de inter-frame gap ajustable.
 
 ---

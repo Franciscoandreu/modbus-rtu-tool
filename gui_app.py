@@ -11,6 +11,7 @@ from tkinter import ttk, filedialog, messagebox
 import json
 import queue
 import os
+import random
 import struct
 import serial
 import serial.tools.list_ports
@@ -21,6 +22,7 @@ from modbus_engine import (
     OperationMode, AnalyzerEngine, MasterEngine, SerialNetBridge, SlaveEngine,
     SerialTransport, NetTransport, NetServerTransport,
     ModbusFrame, decode_register_value, encode_register_value,
+    space_for_fc, unpack_bits, FC_WRITE_MULTI_COILS,
 )
 from config_manager import (
     ProjectConfig, RegisterDefinition,
@@ -75,6 +77,8 @@ class ModbusApp(ctk.CTk):
         self._loaded_config_path: Optional[str] = None
         self._loading_session = False
         self._save_after: Optional[str] = None
+        # Slave editor "Simular" switch ("1"/"0"); lives here so it persists.
+        self._slave_sim_var = tk.StringVar(value="1")
 
         self._build_ui()
         self._load_session()
@@ -308,6 +312,7 @@ class ModbusApp(ctk.CTk):
             "net_host": self._net_host_var, "net_port": self._net_port_var,
             "net_transport": self._net_transport_var,
             "font_size": self._font_size_var,
+            "slave_sim": self._slave_sim_var,
         }
 
     def _wire_session_autosave(self):
@@ -485,27 +490,61 @@ class ModbusApp(ctk.CTk):
             self._slave_editor = None
         self._log_wrap.columnconfigure(2, weight=0)
 
-    def _build_slave_bank(self) -> Dict[int, int]:
-        """Allocate one uint16 slot per word the config covers (float = 2 words)."""
-        bank: Dict[int, int] = {}
+    def _build_slave_banks(self) -> Dict[str, Dict[int, int]]:
+        """One bank per Modbus data space. Registers get a slot per word they
+        occupy (float/int32 = 2, int64/double = 4; coils and discrete inputs are
+        always 1 bit). Registers served locally by the device (`source`:
+        hct_dio, hct_aio, const…) have no bus address and are skipped."""
+        banks: Dict[str, Dict[int, int]] = {
+            'holding': {}, 'input': {}, 'coil': {}, 'discrete': {}}
         if not self._config:
-            return bank
+            return banks
         for r in self._config.registers:
-            words = 2 if r.fmt.lower() in ('float', 'int32', 'uint32') else 1
+            if r.is_local:
+                continue
+            bank = banks[r.space]
+            words = 1 if r.is_bit_space else r.word_count
             for off in range(words):
                 bank.setdefault(r.address + off, 0)
-        return bank
+        # Numeric registers start at the middle of their accepted range instead
+        # of 0; bits, alarms and words that hold bit flags stay at 0 (inactive).
+        bit_words = SlaveRegisterEditor.bit_words(self._config)
+        for r in self._config.registers:
+            if not SlaveRegisterEditor.is_numeric(r, bit_words):
+                continue
+            lo, hi = SlaveRegisterEditor.sim_range(r)
+            words = SlaveRegisterEditor.encode_display(r, (lo + hi) / 2)
+            if words:
+                for off, w in enumerate(words):
+                    banks[r.space][r.address + off] = w
+        return banks
 
     def _apply_config_to_ui(self):
         if not self._config:
             return
         conn = self._config.connection
         pm = {'N': 'None', 'E': 'Even', 'O': 'Odd'}
-        self._port_var.set(conn.com_port)
+        # Only override the port when the config actually names one, so a
+        # config without "COM" doesn't drag the user off the port in use.
+        if conn.com_port:
+            self._port_var.set(conn.com_port)
         self._baud_var.set(str(conn.baudrate))
         self._parity_var.set(pm.get(conn.parity, 'None'))
         self._stop_var.set(str(conn.stopbits))
         self._timeout_var.set(str(conn.timeout))
+        sid = self._config_slave_id()
+        if sid is not None:
+            self._slave_id_var.set(str(sid))
+
+    def _config_slave_id(self) -> Optional[int]:
+        """The slave ID this config describes: the one most of its registers
+        use, falling back to the Connection block."""
+        if not self._config:
+            return None
+        ids = [r.slave_id for r in self._config.registers if not r.is_local]
+        if ids:
+            return max(set(ids), key=ids.count)
+        return self._config.connection.slave_id
 
     # ── Start / Stop Engine ───────────────────────────────────────────────
 
@@ -571,8 +610,9 @@ class ModbusApp(ctk.CTk):
             registers = self._config.registers if self._config else []
             poll_regs = [
                 {'sID': str(r.slave_id), 'address': r.address_hex,
-                 'format': r.fmt, 'name': r.name}
-                for r in registers if r.is_readable
+                 'format': r.fmt, 'name': r.name,
+                 'read': r.read_fc, 'words': r.word_count}
+                for r in registers if r.is_readable and not r.is_local
             ]
             if not poll_regs:
                 if self._ser:
@@ -619,7 +659,7 @@ class ModbusApp(ctk.CTk):
                     self._ser.close()
                 messagebox.showerror("Bad Slave ID", "Slave ID debe ser numérico.")
                 return
-            bank = self._build_slave_bank()
+            banks = self._build_slave_banks()
 
             if transport_kind == "Serial":
                 tx = SerialTransport(self._ser)
@@ -639,8 +679,11 @@ class ModbusApp(ctk.CTk):
                     messagebox.showerror("Network Error", str(e))
                     return
 
-            self._engine = SlaveEngine(tx, slave_id, bank,
-                                       self._on_frame, self._on_engine_error)
+            self._engine = SlaveEngine(tx, slave_id, banks['holding'],
+                                       self._on_frame, self._on_engine_error,
+                                       input_bank=banks['input'],
+                                       coil_bank=banks['coil'],
+                                       discrete_bank=banks['discrete'])
 
         try:
             self._engine.start()
@@ -728,6 +771,18 @@ class ModbusApp(ctk.CTk):
             return
 
         regs_by_addr = self._config.registers_by_address()
+        # Only registers of the space the function code addresses: a FC01 read
+        # of 200 is coil 200, never the holding register at 200.
+        space = space_for_fc(frame.function_code)
+
+        def regs_at(address: int) -> List[RegisterDefinition]:
+            return [r for r in regs_by_addr.get(address, [])
+                    if not r.is_local and (space is None or r.space == space)]
+
+        def add_bits(address: int, data: bytes, count: int):
+            for i, bit in enumerate(unpack_bits(data, count)):
+                for reg in regs_at(address + i):
+                    frame.decoded_entries.append((reg.category, reg.name, bit))
 
         # TX with explicit address: cache it for later RX, and decode if it carries data
         # (FC06 single write embeds the value alongside the address).
@@ -735,12 +790,22 @@ class ModbusApp(ctk.CTk):
             self._pending_tx[(frame.slave_id, frame.function_code)] = (
                 frame.address, frame.quantity or 1)
             if frame.data_bytes:
-                for reg in regs_by_addr.get(frame.address, []):
-                    val = decode_register_value(frame.data_bytes, reg.fmt,
-                                                reg.byteorder, reg.wordorder,
-                                                reg.factor, reg.mask)
-                    if val is not None:
-                        frame.decoded_entries.append((reg.category, reg.name, val))
+                if space in ("coil", "discrete"):
+                    if frame.function_code == FC_WRITE_MULTI_COILS:
+                        add_bits(frame.address, frame.data_bytes,
+                                 frame.quantity or 1)
+                    else:   # FC05: 0xFF00 = on, 0x0000 = off
+                        on = 1 if frame.data_bytes[:2] == b"\xff\x00" else 0
+                        for reg in regs_at(frame.address):
+                            frame.decoded_entries.append(
+                                (reg.category, reg.name, on))
+                else:
+                    for reg in regs_at(frame.address):
+                        val = decode_register_value(frame.data_bytes, reg.fmt,
+                                                    reg.byteorder, reg.wordorder,
+                                                    reg.factor, reg.mask)
+                        if val is not None:
+                            frame.decoded_entries.append((reg.category, reg.name, val))
             return
 
         # RX without address: look up the most recent matching TX.
@@ -749,13 +814,25 @@ class ModbusApp(ctk.CTk):
             pending = self._pending_tx.get(key)
             if pending is None:
                 return
-            addr, _qty = pending
-            for reg in regs_by_addr.get(addr, []):
-                val = decode_register_value(frame.data_bytes, reg.fmt,
-                                            reg.byteorder, reg.wordorder,
-                                            reg.factor, reg.mask)
-                if val is not None:
-                    frame.decoded_entries.append((reg.category, reg.name, val))
+            addr, qty = pending
+            qty = qty or 1
+            if space in ("coil", "discrete"):
+                add_bits(addr, frame.data_bytes, qty)
+                return
+            # Split a block response across every register it covers, so a
+            # multi-register read (the HCT `blocks`) annotates them all.
+            for off in range(qty):
+                chunk_start = off * 2
+                for reg in regs_at(addr + off):
+                    chunk = frame.data_bytes[chunk_start:
+                                             chunk_start + reg.word_count * 2]
+                    if len(chunk) < reg.word_count * 2:
+                        continue
+                    val = decode_register_value(chunk, reg.fmt,
+                                                reg.byteorder, reg.wordorder,
+                                                reg.factor, reg.mask)
+                    if val is not None:
+                        frame.decoded_entries.append((reg.category, reg.name, val))
 
     def _display_frame(self, frame: ModbusFrame):
         hex_str = frame.hex_str()
@@ -957,16 +1034,33 @@ class SlaveRegisterEditor(ctk.CTkFrame):
         self._read_counts: Dict[str, int] = {}
         self._write_counts: Dict[str, int] = {}
         self._written_rows: set = set()
+        # Rows edited by hand: the simulation leaves them alone.
+        self._pinned_rows: set = set()
         # row_id -> list of target addresses that mirror this register's value
         self._connections: Dict[str, List[int]] = {}
+        self._sim_var = app._slave_sim_var if app is not None else tk.StringVar(value="1")
+        self._sim_after: Optional[str] = None
         self._build_ui()
         self._populate()
+        self._sim_after = self.after(self.SIM_PERIOD_MS, self._sim_tick)
+
+    def destroy(self):
+        if self._sim_after is not None:
+            try:
+                self.after_cancel(self._sim_after)
+            except Exception:
+                pass
+            self._sim_after = None
+        super().destroy()
 
     def _build_ui(self):
         hdr = ctk.CTkFrame(self, fg_color="transparent")
         hdr.pack(fill="x", padx=10, pady=(8, 4))
         ctk.CTkLabel(hdr, text="Slave Registers — Live Edit",
                      font=FONT_BOLD, text_color="#4FC3F7").pack(side="left")
+        ctk.CTkSwitch(hdr, text="Simular", variable=self._sim_var,
+                      onvalue="1", offvalue="0", font=FONT_LABEL,
+                      width=40).pack(side="left", padx=(12, 0))
         self._status_var = tk.StringVar(value=self.STATUS_DEFAULT)
         self._status_label = ctk.CTkLabel(hdr, textvariable=self._status_var,
                                           font=FONT_MONO_SM,
@@ -994,7 +1088,7 @@ class SlaveRegisterEditor(ctk.CTkFrame):
                 "reads", "writes", "connect")
         self._tree = ttk.Treeview(wrap, columns=cols, show="headings",
                                   style="SlaveEdit.Treeview")
-        headers = {"addr": ("Address", 70), "name": ("Name", 160),
+        headers = {"addr": ("Address", 88), "name": ("Name", 160),
                    "category": ("Category", 90), "fmt": ("Type", 60),
                    "value": ("Value", 100), "range": ("Accepted", 120),
                    "reads": ("Reads", 65), "writes": ("Writes", 65),
@@ -1020,13 +1114,21 @@ class SlaveRegisterEditor(ctk.CTkFrame):
         self._tree.bind("<MouseWheel>", lambda e: self._cancel_edit(), add="+")
         self._tree.bind("<Configure>",  lambda e: self._cancel_edit(), add="+")
 
+    # Display order of the data spaces; locals go after everything.
+    SPACE_ORDER = {"holding": 0, "input": 1, "coil": 2, "discrete": 3}
+    SPACE_TAG   = {"input": "I:", "coil": "C:", "discrete": "D:"}
+
     def _populate(self):
-        # Sorted by Modbus address (the JSON groups by category, which reads
-        # out of order in the table). iid stays the config index so
+        # Grouped by data space, then by address (the JSON groups by category,
+        # which reads out of order in the table). iid stays the config index so
         # mark_read/_commit_edit keep working regardless of display order.
-        order = sorted(range(len(self._config.registers)),
-                       key=lambda i: self._config.registers[i].address)
-        valid = {r.address for r in self._config.registers}
+        def sort_key(i: int):
+            r = self._config.registers[i]
+            return (1 if r.is_local else 0,
+                    self.SPACE_ORDER.get(r.space, 9), r.address)
+
+        order = sorted(range(len(self._config.registers)), key=sort_key)
+        valid = {r.address for r in self._config.registers if not r.is_local}
         for pos, i in enumerate(order):
             r = self._config.registers[i]
             tag = "even" if pos % 2 == 0 else "odd"
@@ -1045,23 +1147,38 @@ class SlaveRegisterEditor(ctk.CTkFrame):
                 if addrs:
                     self._connections[str(i)] = addrs
                     connect_text = ",".join(f"0x{a:04X}" for a in addrs)
+            # Locals (hct_dio, hct_aio, const…) have no bus address: name the
+            # source instead of showing a misleading 0x0000. Non-holding spaces
+            # get a tag so coil 200 can't be mistaken for holding 200.
+            addr_text = (f"({r.source})" if r.is_local else
+                         self.SPACE_TAG.get(r.space, "") + r.address_hex)
             self._tree.insert("", "end", iid=str(i), tags=(tag,),
-                              values=(r.address_hex, r.name, r.category,
+                              values=(addr_text, r.name, r.category,
                                       r.fmt, "0", self._range_text(r),
                                       "0", "0", connect_text))
+        # The banks start at mid-range, not 0: show the real initial values.
+        for space, addr in {(r.space, r.address) for r in self._config.registers
+                            if not r.is_local}:
+            self._refresh_rows_at(addr, space)
 
     @staticmethod
     def _reg_key(r) -> str:
-        """Stable identity of a register across sessions."""
-        return f"{r.address_hex}|{r.name}"
+        """Stable identity of a register across sessions. Holding registers
+        keep the plain key so connections saved before the data spaces existed
+        still restore."""
+        prefix = "" if r.space == "holding" else f"{r.space}|"
+        return f"{prefix}{r.address_hex}|{r.name}"
 
     # ── Accepted-range helpers ────────────────────────────────────────────
 
     FMT_RANGES = {"int16": (-32768, 32767), "uint16": (0, 65535),
                   "int32": (-2147483648, 2147483647),
-                  "uint32": (0, 4294967295)}
+                  "uint32": (0, 4294967295),
+                  "int64": (-9223372036854775808, 9223372036854775807),
+                  "uint64": (0, 18446744073709551615)}
 
-    def _range_for(self, reg) -> Optional[Tuple[float, float]]:
+    @classmethod
+    def _range_for(cls, reg) -> Optional[Tuple[float, float]]:
         """Accepted range in DISPLAY units. Priority per bound:
         setpoint_range_min/max from the config JSON (already display units)
         > `limits` (raw × factor) > the format's natural range. None for a
@@ -1071,7 +1188,7 @@ class SlaveRegisterEditor(ctk.CTkFrame):
             return (0, 1)
         base = getattr(reg, "limits_range", None)
         if base is None:
-            base = self.FMT_RANGES.get(fmt)
+            base = cls.FMT_RANGES.get(fmt)
         if base is not None:
             f = reg.factor or 1
             base = (base[0] * f, base[1] * f)
@@ -1088,12 +1205,115 @@ class SlaveRegisterEditor(ctk.CTkFrame):
     def _range_text(self, reg) -> str:
         rng = self._range_for(reg)
         if rng is None:
-            return "float"
+            return (reg.fmt or "float").lower()
         if rng == (0, 1):
             return "0 / 1"
         g = lambda x: "∞" if x == float("inf") else (
             "-∞" if x == float("-inf") else f"{x:.6g}")
         return f"{g(rng[0])} … {g(rng[1])}"
+
+    # ── Simulated values ──────────────────────────────────────────────────
+
+    SIM_PERIOD_MS = 1000
+    SIM_STEP = 0.02          # max change per tick, as a fraction of the span
+    SIM_FLOAT_SPAN = 100.0   # span assumed for a float with no bounds at all
+
+    @staticmethod
+    def bit_words(config) -> set:
+        """(space, address) of every word that holds bit flags (`bit` rows):
+        those words are status/alarm words and must not get numeric values."""
+        return {(r.space, r.address) for r in config.registers
+                if not r.is_local and (r.fmt or "").lower() == "bit"}
+
+    @staticmethod
+    def is_numeric(reg, bit_words: set) -> bool:
+        """True for a register that carries a number (gets a mid-range start
+        value and can be simulated). Bits, bools, coils, alarms and bit-flag
+        words are excluded so no alarm ever fires on its own."""
+        return not (reg.is_local or reg.is_bit_space
+                    or (reg.fmt or "").lower() in ("bit", "bool")
+                    or (reg.category or "").lower() == "alarms"
+                    or (reg.space, reg.address) in bit_words)
+
+    @classmethod
+    def sim_range(cls, reg) -> Tuple[float, float]:
+        """Finite range (display units) to start in and simulate within: the
+        Accepted range when the config bounds it. With only the type's range
+        to go on, the negative half is dropped (its midpoint would be 0
+        again) and an unbounded float gets 0…SIM_FLOAT_SPAN."""
+        explicit = (getattr(reg, "limits_range", None) is not None
+                    or reg.range_min is not None or reg.range_max is not None)
+        rng = cls._range_for(reg)
+        if rng is None:
+            return (0.0, cls.SIM_FLOAT_SPAN)
+        lo, hi = rng
+        if not explicit and lo < 0 < hi:
+            lo = 0
+        inf = float("inf")
+        if lo == -inf and hi == inf:
+            lo, hi = 0.0, cls.SIM_FLOAT_SPAN
+        elif lo == -inf:
+            lo = hi - cls.SIM_FLOAT_SPAN
+        elif hi == inf:
+            hi = lo + cls.SIM_FLOAT_SPAN
+        return (lo, hi)
+
+    @staticmethod
+    def encode_display(reg, value: float) -> Optional[List[int]]:
+        """Bank words for a display-unit value. Integer formats go through
+        the raw integer so the factor's float error can't truncate 22.5 → 22.4."""
+        fmt = (reg.fmt or "").lower()
+        if fmt in ("float", "double"):
+            return encode_register_value(value, reg.fmt, reg.byteorder,
+                                         reg.wordorder, reg.factor)
+        raw = int(round(value / (reg.factor or 1)))
+        return encode_register_value(raw, reg.fmt, reg.byteorder,
+                                     reg.wordorder, 1)
+
+    def _bank_value(self, reg) -> Optional[float]:
+        bank = self._engine.bank(reg.space)
+        words = [bank.get(reg.address + k, 0) for k in range(reg.word_count)]
+        data = b"".join(struct.pack(">H", w) for w in words)
+        val = decode_register_value(data, reg.fmt, reg.byteorder,
+                                    reg.wordorder, reg.factor, reg.mask)
+        return float(val) if isinstance(val, (int, float)) else None
+
+    def _sim_tick(self):
+        self._sim_after = None
+        if self._sim_var.get() == "1":
+            try:
+                self._simulate_step()
+            except Exception as e:
+                self._set_status(f"⚠ Simulación: {e}", ok=False)
+        self._sim_after = self.after(self.SIM_PERIOD_MS, self._sim_tick)
+
+    def _simulate_step(self):
+        """Random walk of every read-only numeric register within its range.
+        Writable registers (setpoints) keep their value until the master
+        writes them; rows written by the master, edited by hand or fed by a
+        connection are left alone too."""
+        bit_words = self.bit_words(self._config)
+        targets = {a for addrs in self._connections.values() for a in addrs}
+        for i, r in enumerate(self._config.registers):
+            row_id = str(i)
+            if (not self.is_numeric(r, bit_words) or r.is_writable
+                    or row_id in self._written_rows
+                    or row_id in self._pinned_rows or r.address in targets):
+                continue
+            cur = self._bank_value(r)
+            if cur is None:
+                continue
+            lo, hi = self.sim_range(r)
+            step = (hi - lo) * self.SIM_STEP
+            if (r.fmt or "").lower() not in ("float", "double"):
+                step = max(step, abs(r.factor or 1))  # at least one raw count
+            new = min(hi, max(lo, cur + random.uniform(-step, step)))
+            words = self.encode_display(r, new)
+            if not words:
+                continue
+            self._engine.set_register_words(r.address, words, r.space)
+            self._refresh_rows_at(r.address, r.space)
+            self._propagate(row_id)
 
     def _set_status(self, text: str, ok: bool = True):
         self._status_var.set(text)
@@ -1108,7 +1328,13 @@ class SlaveRegisterEditor(ctk.CTkFrame):
         (FC05/06/15/16) leaves it permanently red — and red is sticky:
         later reads don't turn a written row back to green."""
         is_write = function_code in self.WRITE_FCS
+        # A request only touches its own data space: coil 200 is not holding 200.
+        req_space = space_for_fc(function_code)
         for i, r in enumerate(self._config.registers):
+            if r.is_local:
+                continue  # no bus address — never the target of a request
+            if req_space is not None and r.space != req_space:
+                continue
             try:
                 if int(r.slave_id) != slave_id:
                     continue
@@ -1128,7 +1354,7 @@ class SlaveRegisterEditor(ctk.CTkFrame):
                     # The engine already applied the write to the bank:
                     # refresh the displayed value and mirror it into any
                     # connected registers.
-                    self._refresh_rows_at(r.address)
+                    self._refresh_rows_at(r.address, r.space)
                     self._propagate(row_id)
                 elif row_id not in self._written_rows:
                     self._tree.item(row_id, tags=("active",))
@@ -1193,6 +1419,7 @@ class SlaveRegisterEditor(ctk.CTkFrame):
         except (ValueError, IndexError):
             return
         if self._apply(reg, raw):
+            self._pinned_rows.add(row_id)  # a hand-set value isn't simulated
             self._tree.set(row_id, "value", raw)
             self._propagate(row_id)
 
@@ -1208,16 +1435,16 @@ class SlaveRegisterEditor(ctk.CTkFrame):
 
     # ── Register connections (Connect column) ────────────────────────────
 
-    @staticmethod
-    def _word_count(fmt: str) -> int:
-        return 2 if (fmt or "").lower() in ("float", "int32", "uint32") else 1
-
     def _apply_connect(self, row_id: str, raw: str):
         """Parse the Connect cell: 'NC' (or empty) disconnects; otherwise a
         comma-separated list of hex addresses to mirror this register into."""
         try:
             reg = self._config.registers[int(row_id)]
         except (ValueError, IndexError):
+            return
+        if reg.is_local:
+            self._set_status(f"⚠ {reg.name} es local ({reg.source}): no tiene "
+                             "dirección Modbus", ok=False)
             return
         s = raw.strip()
         if not s or s.upper() in ("NC", "N/C", "-"):
@@ -1232,7 +1459,7 @@ class SlaveRegisterEditor(ctk.CTkFrame):
             self._set_status("⚠ Formato: NC o direcciones hex separadas por coma",
                              ok=False)
             return
-        valid = {r.address for r in self._config.registers}
+        valid = {r.address for r in self._config.registers if not r.is_local}
         for a in addrs:
             if a == reg.address:
                 self._set_status("⚠ Un registro no puede conectarse a sí mismo",
@@ -1268,40 +1495,67 @@ class SlaveRegisterEditor(ctk.CTkFrame):
         if not targets:
             return
         reg = self._config.registers[int(row_id)]
-        n = self._word_count(reg.fmt)
-        words = [self._engine.register_bank.get(reg.address + k, 0)
-                 for k in range(n)]
+        src = self._engine.bank(reg.space)
+        n = 1 if reg.is_bit_space else reg.word_count
+        words = [src.get(reg.address + k, 0) for k in range(n)]
         for addr in targets:
-            self._engine.set_register_words(addr, words)
-            self._refresh_rows_at(addr)
+            # Write into the space(s) the target address belongs to.
+            spaces = {r.space for r in self._config.registers
+                      if r.address == addr and not r.is_local} or {"holding"}
+            for space in spaces:
+                self._engine.set_register_words(addr, words, space)
+                self._refresh_rows_at(addr, space)
 
-    def _refresh_rows_at(self, addr: int):
-        """Re-decode the bank at `addr` and update the Value cell of every
-        non-bit row that lives there."""
+    def _refresh_rows_at(self, addr: int, space: str = "holding"):
+        """Re-read the bank at `addr` and update the Value cell of every row
+        that lives there (same data space, bit rows excluded)."""
+        bank = self._engine.bank(space)
         for i, r in enumerate(self._config.registers):
-            if r.address != addr or (r.fmt or "").lower() == "bit":
+            if r.address != addr or r.is_local or r.space != space:
                 continue
-            n = self._word_count(r.fmt)
-            words = [self._engine.register_bank.get(addr + k, 0)
-                     for k in range(n)]
+            if not self._tree.exists(str(i)):
+                continue
+            if r.is_bit_space:
+                self._tree.set(str(i), "value", "1" if bank.get(addr) else "0")
+                continue
+            if (r.fmt or "").lower() == "bit":
+                continue
+            words = [bank.get(addr + k, 0) for k in range(r.word_count)]
             data = b"".join(struct.pack(">H", w) for w in words)
             val = decode_register_value(data, r.fmt, r.byteorder,
                                         r.wordorder, r.factor, r.mask)
-            if val is not None and self._tree.exists(str(i)):
-                txt = f"{val:.4g}" if isinstance(val, float) else str(val)
+            if val is not None:
+                if isinstance(val, float) and val.is_integer() and abs(val) < 1e15:
+                    txt = str(int(val))  # 15330, not 1.533e+04
+                elif isinstance(val, float):
+                    txt = f"{val:.6g}"
+                else:
+                    txt = str(val)
                 self._tree.set(str(i), "value", txt)
 
     # ── Bank update ───────────────────────────────────────────────────────
 
     def _apply(self, reg, raw: str) -> bool:
         fmt = (reg.fmt or "").lower()
+        if reg.is_local:
+            # Served by the device itself, not from the Modbus bank — writing
+            # it here would land on bus address 0.
+            self._set_status(f"⚠ {reg.name} es local ({reg.source}): no editable",
+                             ok=False)
+            return False
+        truthy = raw.strip().lower() in ("1", "true", "on", "yes")
         try:
+            if reg.is_bit_space:
+                # A whole coil / discrete input: the value IS the bit.
+                self._engine.set_register(reg.address, 1 if truthy else 0,
+                                          reg.space)
+                self._set_status(f"{reg.name} = {1 if truthy else 0}")
+                return True
             if fmt == "bit":
-                bit_on = raw.strip().lower() in ("1", "true", "on", "yes")
                 mask = int(reg.mask, 16) if isinstance(reg.mask, str) else (reg.mask or 0)
-                current = self._engine.register_bank.get(reg.address, 0)
-                new_word = (current | mask) if bit_on else (current & ~mask & 0xFFFF)
-                self._engine.set_register(reg.address, new_word)
+                current = self._engine.bank(reg.space).get(reg.address, 0)
+                new_word = (current | mask) if truthy else (current & ~mask & 0xFFFF)
+                self._engine.set_register(reg.address, new_word, reg.space)
                 self._set_status(f"{reg.name} = {raw}")
                 return True
             rng = self._range_for(reg)
@@ -1317,7 +1571,7 @@ class SlaveRegisterEditor(ctk.CTkFrame):
             if not words:
                 self._set_status(f"⚠ Formato {reg.fmt} no soportado", ok=False)
                 return False
-            self._engine.set_register_words(reg.address, words)
+            self._engine.set_register_words(reg.address, words, reg.space)
             self._set_status(f"{reg.name} = {raw}")
             return True
         except (ValueError, struct.error):

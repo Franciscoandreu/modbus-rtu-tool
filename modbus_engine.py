@@ -50,6 +50,7 @@ FC_READ_HOLDING        = 0x03
 FC_READ_INPUT          = 0x04
 FC_WRITE_SINGLE_COIL   = 0x05
 FC_WRITE_SINGLE_REG    = 0x06
+FC_WRITE_MULTI_COILS   = 0x0F
 FC_WRITE_MULTI_REGS    = 0x10
 
 FC_NAMES = {
@@ -59,8 +60,50 @@ FC_NAMES = {
     0x04: "Read Input Registers",
     0x05: "Write Single Coil",
     0x06: "Write Single Register",
+    0x0F: "Write Multiple Coils",
     0x10: "Write Multiple Registers",
 }
+
+# Modbus exception codes used by the emulated slave.
+EXC_ILLEGAL_FUNCTION = 0x01
+EXC_ILLEGAL_ADDRESS  = 0x02
+EXC_ILLEGAL_VALUE    = 0x03
+
+# The four Modbus data spaces. Coils and discrete inputs are 1-bit and live in
+# their own address space — a coil at 200 is NOT the holding register at 200.
+SPACE_BY_FC = {
+    FC_READ_COILS:        'coil',
+    FC_WRITE_SINGLE_COIL: 'coil',
+    FC_WRITE_MULTI_COILS: 'coil',
+    FC_READ_DISCRETE:     'discrete',
+    FC_READ_INPUT:        'input',
+    FC_READ_HOLDING:      'holding',
+    FC_WRITE_SINGLE_REG:  'holding',
+    FC_WRITE_MULTI_REGS:  'holding',
+}
+
+
+def space_for_fc(fc: int) -> Optional[str]:
+    """'coil' | 'discrete' | 'input' | 'holding', or None if unknown."""
+    return SPACE_BY_FC.get(fc)
+
+
+def pack_bits(values: List[int]) -> bytes:
+    """Pack coil/discrete values LSB-first, as FC01/FC02/FC0F require."""
+    out = bytearray((len(values) + 7) // 8)
+    for i, v in enumerate(values):
+        if v:
+            out[i // 8] |= 1 << (i % 8)
+    return bytes(out)
+
+
+def unpack_bits(data: bytes, count: int) -> List[int]:
+    """Inverse of pack_bits: the first `count` coils in a FC01/FC02 payload."""
+    bits = []
+    for i in range(count):
+        byte_i = i // 8
+        bits.append((data[byte_i] >> (i % 8)) & 1 if byte_i < len(data) else 0)
+    return bits
 
 
 # ─── Frame Decoding ──────────────────────────────────────────────────────────
@@ -104,19 +147,24 @@ def decode_frame(raw: bytes, direction: str = "UNKNOWN", port_tag: str = "") -> 
 
     try:
         if fc in (FC_READ_COILS, FC_READ_DISCRETE, FC_READ_HOLDING, FC_READ_INPUT):
-            if len(payload) >= 4:
+            # A read request and its response have the same shape on the wire;
+            # only the direction tells them apart. A payload shorter than 4
+            # bytes cannot be a request, so it is a response either way.
+            as_response = (direction == "RX") or len(payload) < 4
+            if as_response:
+                if len(payload) >= 1:
+                    # Response frame: first byte = byte count, rest = data
+                    byte_count = payload[0]
+                    data_bytes = payload[1:1 + byte_count]
+            else:
                 # Request frame
                 address = struct.unpack('>H', payload[0:2])[0]
                 quantity = struct.unpack('>H', payload[2:4])[0]
-            elif len(payload) >= 1:
-                # Response frame: first byte = byte count, rest = data
-                byte_count = payload[0]
-                data_bytes = payload[1:1 + byte_count]
         elif fc in (FC_WRITE_SINGLE_COIL, FC_WRITE_SINGLE_REG):
             if len(payload) >= 4:
                 address = struct.unpack('>H', payload[0:2])[0]
                 data_bytes = payload[2:4]
-        elif fc == FC_WRITE_MULTI_REGS:
+        elif fc in (FC_WRITE_MULTI_REGS, FC_WRITE_MULTI_COILS):
             if len(payload) >= 5:
                 address = struct.unpack('>H', payload[0:2])[0]
                 quantity = struct.unpack('>H', payload[2:4])[0]
@@ -152,18 +200,33 @@ def decode_register_value(data_bytes: bytes, fmt: str,
 
     fmt = fmt.lower()
     bo = '>' if 'big' in byteorder.lower() else '<'
+    word_little = 'little' in wordorder.lower()
+
+    def _join(nbytes: int) -> Optional[bytes]:
+        """Reassemble `nbytes` of payload into big-endian word order, honouring
+        byteorder (inside each word) and wordorder (between words)."""
+        if len(data_bytes) < nbytes:
+            return None
+        words = [struct.unpack(bo + 'H', data_bytes[i:i + 2])[0]
+                 for i in range(0, nbytes, 2)]
+        if word_little:
+            words.reverse()
+        return struct.pack('>' + 'H' * len(words), *words)
+
+    # Multi-word numeric formats: (payload bytes, struct code, round result)
+    _WIDE = {
+        'float':  (4, 'f', True),  'int32':  (4, 'i', False), 'uint32': (4, 'I', False),
+        'double': (8, 'd', True),  'int64':  (8, 'q', False), 'uint64': (8, 'Q', False),
+    }
 
     try:
-        if fmt == 'float' and len(data_bytes) >= 4:
-            # Two 16-bit words, word order matters
-            if 'little' in wordorder.lower():
-                w0 = struct.unpack(bo + 'H', data_bytes[0:2])[0]
-                w1 = struct.unpack(bo + 'H', data_bytes[2:4])[0]
-                combined = struct.pack('>HH', w1, w0)
-            else:
-                combined = data_bytes[0:4]
-            value = struct.unpack('>f', combined)[0]
-            return round(value * factor, 4)
+        if fmt in _WIDE:
+            nbytes, code, do_round = _WIDE[fmt]
+            combined = _join(nbytes)
+            if combined is None:
+                return None
+            value = struct.unpack('>' + code, combined)[0]
+            return round(value * factor, 4) if do_round else value * factor
 
         elif fmt in ('int16', 'int') and len(data_bytes) >= 2:
             value = struct.unpack(bo + 'h', data_bytes[0:2])[0]
@@ -171,14 +234,6 @@ def decode_register_value(data_bytes: bytes, fmt: str,
 
         elif fmt in ('uint16', 'uint') and len(data_bytes) >= 2:
             value = struct.unpack(bo + 'H', data_bytes[0:2])[0]
-            return value * factor
-
-        elif fmt == 'int32' and len(data_bytes) >= 4:
-            value = struct.unpack(bo + 'i', data_bytes[0:4])[0]
-            return value * factor
-
-        elif fmt == 'uint32' and len(data_bytes) >= 4:
-            value = struct.unpack(bo + 'I', data_bytes[0:4])[0]
             return value * factor
 
         elif fmt == 'bit':
@@ -209,15 +264,20 @@ def encode_register_value(value: Any, fmt: str,
     word_little = 'little' in (wordorder or "").lower()
     factor = factor or 1.0
 
-    def _split32(packed: bytes) -> List[int]:
-        w0 = struct.unpack(bo + 'H', packed[0:2])[0]
-        w1 = struct.unpack(bo + 'H', packed[2:4])[0]
-        return [w1, w0] if word_little else [w0, w1]
+    def _split(packed: bytes) -> List[int]:
+        """Big-endian payload -> the uint16 words to store, in wire order."""
+        words = [struct.unpack('>H', packed[i:i + 2])[0]
+                 for i in range(0, len(packed), 2)]
+        if word_little:
+            words.reverse()
+        # Re-express each word under the configured byte order.
+        return [struct.unpack(bo + 'H', struct.pack('>H', w))[0] for w in words]
 
     try:
         if fmt == 'float':
-            v = float(value) / factor
-            return _split32(struct.pack('>f', v))
+            return _split(struct.pack('>f', float(value) / factor))
+        if fmt == 'double':
+            return _split(struct.pack('>d', float(value) / factor))
         if fmt in ('int16', 'int'):
             v = int(float(value) / factor)
             return [struct.unpack(bo + 'H', struct.pack(bo + 'h', v))[0]]
@@ -225,11 +285,15 @@ def encode_register_value(value: Any, fmt: str,
             v = int(float(value) / factor) & 0xFFFF
             return [v]
         if fmt == 'int32':
-            v = int(float(value) / factor)
-            return _split32(struct.pack(bo + 'i', v))
+            return _split(struct.pack('>i', int(float(value) / factor)))
         if fmt == 'uint32':
             v = int(float(value) / factor) & 0xFFFFFFFF
-            return _split32(struct.pack(bo + 'I', v))
+            return _split(struct.pack('>I', v))
+        if fmt == 'int64':
+            return _split(struct.pack('>q', int(float(value) / factor)))
+        if fmt == 'uint64':
+            v = int(float(value) / factor) & 0xFFFFFFFFFFFFFFFF
+            return _split(struct.pack('>Q', v))
         if fmt == 'bool':
             return [1 if str(value).strip().lower() in ('1', 'true', 'on', 'yes') else 0]
         if fmt == 'bit':
@@ -527,16 +591,34 @@ class MasterEngine:
                 if self._stop_event.wait(self.poll_interval):
                     break
 
+    # Read command names (as written in the config JSON) -> function code.
+    READ_FC_BY_NAME = {
+        'read_coil': FC_READ_COILS, 'read_coils': FC_READ_COILS,
+        'read_discrete_input': FC_READ_DISCRETE,
+        'read_discrete_inputs': FC_READ_DISCRETE,
+        'read_input_register': FC_READ_INPUT,
+        'read_input_registers': FC_READ_INPUT,
+        'read_holding_register': FC_READ_HOLDING,
+        'read_holding_registers': FC_READ_HOLDING,
+    }
+
     def _poll_register(self, reg: Dict):
         try:
             slave_id = int(reg.get('sID', 1))
             addr_str = reg.get('address', '0x0000')
             address = int(addr_str, 16) if isinstance(addr_str, str) and addr_str.startswith('0x') else int(addr_str)
             fmt = reg.get('format', 'float')
-            quantity = 2 if fmt == 'float' else 1
 
-            # Build read holding registers request (FC=03)
-            req = struct.pack('>BBHH', slave_id, FC_READ_HOLDING, address, quantity)
+            # Each register is read with the function its config declares;
+            # FC03 only as a fallback when nothing (valid) is given.
+            fc = self.READ_FC_BY_NAME.get(
+                str(reg.get('read', '')).strip().lower(), FC_READ_HOLDING)
+            if fc in (FC_READ_COILS, FC_READ_DISCRETE):
+                quantity = 1          # one coil / discrete input per entry
+            else:
+                quantity = int(reg.get('words') or (2 if fmt == 'float' else 1))
+
+            req = struct.pack('>BBHH', slave_id, fc, address, quantity)
             req = append_crc(req)
 
             self.transport.send(req)
@@ -720,24 +802,40 @@ class SlaveEngine:
                  slave_id: int,
                  register_bank: Dict[int, int],
                  on_frame: Callable[[ModbusFrame], None],
-                 on_error: Callable[[str], None]):
+                 on_error: Callable[[str], None],
+                 input_bank: Optional[Dict[int, int]] = None,
+                 coil_bank: Optional[Dict[int, int]] = None,
+                 discrete_bank: Optional[Dict[int, int]] = None):
         self.transport = transport
         self.slave_id = slave_id
-        self.register_bank = register_bank  # address -> uint16
+        # One bank per Modbus data space (address -> value).
+        self.register_bank = register_bank              # holding: FC03/06/10
+        self.input_bank    = input_bank    if input_bank    is not None else {}  # FC04
+        self.coil_bank     = coil_bank     if coil_bank     is not None else {}  # FC01/05/0F
+        self.discrete_bank = discrete_bank if discrete_bank is not None else {}  # FC02
         self.on_frame = on_frame
         self.on_error = on_error
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
 
-    def set_register(self, address: int, value: int):
-        with self._lock:
-            self.register_bank[address] = value & 0xFFFF
+    def bank(self, space: str = 'holding') -> Dict[int, int]:
+        """The bank backing a data space."""
+        return {'holding':  self.register_bank,
+                'input':    self.input_bank,
+                'coil':     self.coil_bank,
+                'discrete': self.discrete_bank}.get(space, self.register_bank)
 
-    def set_register_words(self, address: int, words: List[int]):
+    def set_register(self, address: int, value: int, space: str = 'holding'):
         with self._lock:
+            self.bank(space)[address] = value & 0xFFFF
+
+    def set_register_words(self, address: int, words: List[int],
+                           space: str = 'holding'):
+        with self._lock:
+            target = self.bank(space)
             for i, w in enumerate(words):
-                self.register_bank[address + i] = w & 0xFFFF
+                target[address + i] = w & 0xFFFF
 
     def start(self):
         self._stop_event.clear()
@@ -783,6 +881,11 @@ class SlaveEngine:
                     self.on_error(f"Slave error: {e}")
                     time.sleep(0.1)
 
+    @staticmethod
+    def _exception(sid: int, fc: int, code: int) -> bytes:
+        """Modbus exception response: FC with the high bit set + error code."""
+        return append_crc(bytes([sid, fc | 0x80, code]))
+
     def _build_response(self, req: bytes) -> Optional[bytes]:
         if len(req) < 6:
             return None
@@ -791,24 +894,47 @@ class SlaveEngine:
         addr = struct.unpack('>H', req[2:4])[0]
         qty  = struct.unpack('>H', req[4:6])[0]
 
-        if fc == FC_READ_HOLDING or fc == FC_READ_INPUT:
-            byte_count = qty * 2
-            resp = bytearray([sid, fc, byte_count])
+        if fc in (FC_READ_HOLDING, FC_READ_INPUT):
+            if not 1 <= qty <= 125:
+                return self._exception(sid, fc, EXC_ILLEGAL_VALUE)
+            # Input registers fall back to the holding bank when no input
+            # register is defined, which is how this tool behaved before the
+            # spaces were split.
+            if fc == FC_READ_INPUT:
+                src = self.input_bank if self.input_bank else self.register_bank
+            else:
+                src = self.register_bank
+            resp = bytearray([sid, fc, qty * 2])
             with self._lock:
                 for i in range(qty):
-                    val = self.register_bank.get(addr + i, 0)
-                    resp += struct.pack('>H', val)
+                    resp += struct.pack('>H', src.get(addr + i, 0) & 0xFFFF)
             return append_crc(bytes(resp))
 
-        elif fc == FC_WRITE_SINGLE_REG and len(req) >= 6:
+        elif fc in (FC_READ_COILS, FC_READ_DISCRETE):
+            if not 1 <= qty <= 2000:
+                return self._exception(sid, fc, EXC_ILLEGAL_VALUE)
+            src = self.coil_bank if fc == FC_READ_COILS else self.discrete_bank
+            with self._lock:
+                bits = [1 if src.get(addr + i, 0) else 0 for i in range(qty)]
+            data = pack_bits(bits)
+            return append_crc(bytes(bytearray([sid, fc, len(data)]) + data))
+
+        elif fc == FC_WRITE_SINGLE_REG:
             val = struct.unpack('>H', req[4:6])[0]
             with self._lock:
                 self.register_bank[addr] = val
             # Echo the request (without CRC, then re-CRC).
             return append_crc(req[:6])
 
+        elif fc == FC_WRITE_SINGLE_COIL:
+            val = struct.unpack('>H', req[4:6])[0]
+            if val not in (0x0000, 0xFF00):
+                return self._exception(sid, fc, EXC_ILLEGAL_VALUE)
+            with self._lock:
+                self.coil_bank[addr] = 1 if val == 0xFF00 else 0
+            return append_crc(req[:6])
+
         elif fc == FC_WRITE_MULTI_REGS and len(req) >= 7:
-            byte_count = req[6]
             with self._lock:
                 for i in range(qty):
                     offset = 7 + i * 2
@@ -819,4 +945,17 @@ class SlaveEngine:
             resp += struct.pack('>HH', addr, qty)
             return append_crc(bytes(resp))
 
-        return None
+        elif fc == FC_WRITE_MULTI_COILS and len(req) >= 7:
+            if not 1 <= qty <= 1968:
+                return self._exception(sid, fc, EXC_ILLEGAL_VALUE)
+            byte_count = req[6]
+            data = req[7:7 + byte_count]
+            bits = unpack_bits(data, qty)
+            with self._lock:
+                for i, bit in enumerate(bits):
+                    self.coil_bank[addr + i] = bit
+            resp = bytearray([sid, fc])
+            resp += struct.pack('>HH', addr, qty)
+            return append_crc(bytes(resp))
+
+        return self._exception(sid, fc, EXC_ILLEGAL_FUNCTION)

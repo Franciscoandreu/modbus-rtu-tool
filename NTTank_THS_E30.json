@@ -1,0 +1,1200 @@
+[
+    {
+        "mbc": [
+            {
+                "Equipment": [
+                    {
+                        "Name": "NTTank_THS_E30",
+                        "Version": "1.0.0",
+                        "Description": "NT Tank THS-E30 electrical heating controller (mbet 26) - ModBus RTU telematic interface",
+                        "Date": "01092026",
+                        "code": 26,
+                        "Tag": "NTTank THS-E30 test"
+                    }
+                ]
+            },
+            {
+                "Connection": [
+                    {
+                        "Type": "Serial",
+                        "COM": "COM1",
+                        "Framer": "RTU",
+                        "BaudRate": 9600,
+                        "Parity": "None",
+                        "Bytesize": 8,
+                        "StopBits": 1,
+                        "Timeout": 3000
+                    }
+                ]
+            },
+            {
+                "ModBusMap": [
+                    {
+                        "Temperature": [
+                            {
+                                "HC1_Product": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0000",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Limiter": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0001",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Product": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0002",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Limiter": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0003",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HCA1": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0004",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "Setpoints": [
+                            {
+                                "Actual_HC1_Product": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0005",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HC1_Limiter": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0006",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HC2_Product": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0007",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HC2_Limiter": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0008",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HCA1": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0009",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Product": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0005",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Limiter": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0006",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Product": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0007",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Limiter": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0008",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HCA1": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0009",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "Hysteresis": [
+                            {
+                                "Actual_HC1_Product_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0016",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HC1_Limiter_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x001F",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HC2_Product_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0028",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HC2_Limiter_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0031",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Actual_HCA1_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x003A",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Product_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0016",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Limiter_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x001F",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Product_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0028",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Limiter_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0031",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HCA1_Hysteresis": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x003A",
+                                        "format": "int16",
+                                        "read": "notSupportedCommand",
+                                        "write": "Write_Holding_Register",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "Alarms": [
+                            {
+                                "E1": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0001",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E2": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0002",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E3": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0004",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E4": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0008",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E5": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0010",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E6": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0020",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E7": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0040",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E8": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0080",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E9": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0100",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E10": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0200",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E11": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0400",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E12": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x0800",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E13": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x1000",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E14": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x2000",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E15": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x4000",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "E16": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "bit",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "mask": "0x8000",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "Variables": [
+                            {
+                                "Alarm_Code": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000A",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_ON_OFF": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000C",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "limits": "0-1",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_ON_OFF": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000D",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "limits": "0-1",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HCA1_ON_OFF": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000E",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "limits": "0-1",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Reach_Temp_Delay": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0011",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "limits": "1-60",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Switch_Delay": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0014",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "limits": "2-60",
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1P_Sensor_Correction": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0015",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1L_Sensor_Correction": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x001E",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2P_Sensor_Correction": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0027",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2L_Sensor_Correction": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0030",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HCA1_Sensor_Correction": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0039",
+                                        "format": "int16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 0.1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "Counters": [
+                            {
+                                "Power_On_Minutes_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0045",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Power_On_Minutes_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0046",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Power_On_Hours_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0047",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Power_On_Hours_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0048",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Heating_Minutes_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x004B",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Heating_Minutes_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x004C",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Heating_Hours_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x004D",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC1_Heating_Hours_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x004E",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Heating_Minutes_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0051",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Heating_Minutes_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0052",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Heating_Hours_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0053",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC2_Heating_Hours_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0054",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC3_Heating_Minutes_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0057",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC3_Heating_Minutes_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0058",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC3_Heating_Hours_LOW": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0059",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "HC3_Heating_Hours_HIGH": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x005A",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "Reserved": [
+                            {
+                                "Reserve_000B": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x000B",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Reset_Power_On_Time": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0044",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Reset_HC1_Heating_Time": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x004A",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Reset_HC2_Heating_Time": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0050",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            },
+                            {
+                                "Reset_HC3_Heating_Time": [
+                                    {
+                                        "sID": "1",
+                                        "address": "0x0056",
+                                        "format": "uint16",
+                                        "read": "Read_Holding_Register",
+                                        "write": "notSupportedCommand",
+                                        "byteorder": "Endian_Big",
+                                        "wordorder": "Endian_Little",
+                                        "factor": 1,
+                                        "timeout": "N"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "setpoint_range_max": [
+                    {
+                        "HC1_Product": 999.0
+                    },
+                    {
+                        "HC1_Limiter": 999.0
+                    },
+                    {
+                        "HC2_Product": 999.0
+                    },
+                    {
+                        "HC2_Limiter": 999.0
+                    },
+                    {
+                        "HCA1": 999.0
+                    },
+                    {
+                        "HC1_Product_Hysteresis": 50.0
+                    },
+                    {
+                        "HC1_Limiter_Hysteresis": 50.0
+                    },
+                    {
+                        "HC2_Product_Hysteresis": 50.0
+                    },
+                    {
+                        "HC2_Limiter_Hysteresis": 50.0
+                    },
+                    {
+                        "HCA1_Hysteresis": 50.0
+                    }
+                ]
+            },
+            {
+                "setpoint_range_min": [
+                    {
+                        "HC1_Product": -199.0
+                    },
+                    {
+                        "HC1_Limiter": -199.0
+                    },
+                    {
+                        "HC2_Product": -199.0
+                    },
+                    {
+                        "HC2_Limiter": -199.0
+                    },
+                    {
+                        "HCA1": -199.0
+                    },
+                    {
+                        "HC1_Product_Hysteresis": 0.0
+                    },
+                    {
+                        "HC1_Limiter_Hysteresis": 0.0
+                    },
+                    {
+                        "HC2_Product_Hysteresis": 0.0
+                    },
+                    {
+                        "HC2_Limiter_Hysteresis": 0.0
+                    },
+                    {
+                        "HCA1_Hysteresis": 0.0
+                    }
+                ]
+            }
+        ]
+    }
+]
